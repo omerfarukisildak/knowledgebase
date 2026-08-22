@@ -95,16 +95,38 @@ export const GIZLILIK_SINIFLARI = [
 ];
 
 // Dasi durum makinesi — 14-dasi-etkilesim-sistemi.md §2 ve §6
-// Asset yolları TEK YERDE: GIF'ler geldiğinde yalnızca bu tablo değişir.
+// Asset yolları TEK YERDE: yeni animasyonlar geldiğinde yalnızca bu tablo değişir.
+//
+// Alanlar:
+//   gorsel — statik PNG. Her zaman zorunlu: video'nun poster'ı, video yoksa da
+//            gösterilen hâli, prefers-reduced-motion açıkken de bu kullanılır.
+//   video  — opsiyonel. Dosya varsa oynatılır; yoksa veya açılamazsa sessizce
+//            gorsel'e düşülür (bkz. dasi.js → medyaYaz). Yani bir state'e video
+//            eklemek için tek yapılacak: dosyayı koyup buraya satırı yazmak.
+//   anahtar— 'siyah': videonun zemini siyah kaydedilmiş, çalışma anında taşma
+//            dolgusuyla saydamlaştırılır (bkz. dasi.js → siyahZeminiAyir).
+//            Alpha kanallı bir sürüm geldiğinde bu alan kaldırılmalı.
+//   dongu  — true: sürekli loop (idle/listening/thinking/deep-research — 14 §3).
+//            false/yok: 1 kez oynar, son karede durur (welcome/success/error…).
+//   sonra  — tek seferlik animasyon bitince otomatik geçilecek durum.
+//            Örn. welcome intro'su bitince idle loop'una devretmek için.
 export const DASI_ASSETLERI = {
-  idle:         { gorsel: 'assets/dasi/dasi-idle.png',         mesaj: null },
-  welcome:      { gorsel: 'assets/dasi/dasi-welcome.png',      mesaj: 'Merhaba, sana nasıl yardımcı olabilirim?' },
-  listening:    { gorsel: 'assets/dasi/dasi-listening.png',    mesaj: null },
-  thinking:     { gorsel: 'assets/dasi/dasi-thinking.png',     mesaj: 'Kaynakları kontrol ediyorum…' },
-  answering:    { gorsel: 'assets/dasi/dasi-answering.png',    mesaj: null },
+  // idle / welcome / listening AYNI video dosyasını paylaşıyor. Bunlar Dasi'nin
+  // "nötr bekleme" hâlleri; ayrı animasyonları gelene kadar idle loop'u üçü için
+  // de doğru görüntü. Aynı dosyayı göstermelerinin ikinci bir faydası var:
+  // medyaYaz aynı kaynağı görünce <video>'yu yeniden kurmuyor, dolayısıyla
+  // açılıştaki idle→welcome→listening zinciri loop'u baştan başlatmadan,
+  // kesintisiz akıyor. Yalnızca alttaki durum yazısı değişiyor.
+  idle:         { gorsel: 'assets/dasi/dasi-idle.png',      video: 'assets/dasi/dasi-idle.mp4', dongu: true, anahtar: 'siyah', mesaj: null },
+  welcome:      { gorsel: 'assets/dasi/dasi-welcome.png',   video: 'assets/dasi/dasi-idle.mp4', dongu: true, anahtar: 'siyah', mesaj: 'Merhaba, sana nasıl yardımcı olabilirim?' },
+  listening:    { gorsel: 'assets/dasi/dasi-listening.png', video: 'assets/dasi/dasi-idle.mp4', dongu: true, anahtar: 'siyah', mesaj: null },
+  thinking:     { gorsel: 'assets/dasi/dasi-thinking.png', video: 'assets/dasi/dasi-thinking.mp4', dongu: true, anahtar: 'siyah', mesaj: 'Kaynakları kontrol ediyorum…' },
+  // dongu YOK: 14 §3 gereği answering tek seferlik geçiş animasyonu — bir kez
+  // oynar, son karede kalır. Cevap balonunun avatarında gösterilir.
+  answering:    { gorsel: 'assets/dasi/dasi-answering.png', video: 'assets/dasi/dasi-answering.mp4', anahtar: 'siyah', mesaj: null },
   success:      { gorsel: 'assets/dasi/dasi-success.png',      mesaj: 'Tamamdır, bunu çözdük.' },
   'not-found':  { gorsel: 'assets/dasi/dasi-not-found.png',    mesaj: 'Bu konuda doğrulanmış bir bilgi bulamadım.' },
   'expert-help':{ gorsel: 'assets/dasi/dasi-expert-help.png',  mesaj: 'Sorunu uzman ekibe yönlendiriyorum.' },
   error:        { gorsel: 'assets/dasi/dasi-error.png',        mesaj: 'Şu anda işlemi tamamlayamadım. Lütfen tekrar dene.' },
-  'deep-research': { gorsel: 'assets/dasi/dasi-thinking.png',  mesaj: 'Güvenilir kaynaklarda daha detaylı araştırıyorum…' }
+  'deep-research': { gorsel: 'assets/dasi/dasi-thinking.png', video: 'assets/dasi/dasi-thinking.mp4', dongu: true, anahtar: 'siyah', mesaj: 'Güvenilir kaynaklarda daha detaylı araştırıyorum…' }
 };

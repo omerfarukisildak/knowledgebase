@@ -382,7 +382,22 @@ body[data-sayfa="dasi"] .ds-oneri-ikon { width: var(--oneri-ikon); height: var(-
 
 /* ── Dasi ──────────────────────────────────────────────────────────────── */
 .ds-dasi-hero { width: 190px; height: 190px; margin: 0 auto 14px; position: relative; }
-.ds-dasi-hero img { width: 100%; height: 100%; object-fit: contain; }
+.ds-dasi-hero img,
+.ds-dasi-hero video { width: 100%; height: 100%; object-fit: contain; }
+/* Aşağıdaki nabız/zıplama efektleri bilerek YALNIZCA img'e bağlı: bunlar gerçek
+   animasyon yokken statik PNG'yi canlandıran vekil efektler. Bir state'e video
+   eklendiğinde selector eşleşmez ve efekt kendiliğinden devre dışı kalır —
+   videonun kendi animasyonuyla üst üste binmez. */
+
+/* idle videosu artık siyah zeminli geliyor ve çalışma anında saydamlaştırılıyor
+   (dasi.js → siyahZeminiAyir), dolayısıyla daire maskesine gerek kalmadı.
+   Zemini hâlâ opak olan videolar (thinking) yalnızca 56px'lik sohbet avatarında
+   görünüyor, orada kırpma zaten daire kapsayıcıdan geliyor. */
+.ds-dasi-hero canvas { width: 100%; height: 100%; object-fit: contain; display: block; }
+.ds-dasi-kose canvas { width: 46px; height: 46px; object-fit: contain; display: block; }
+/* Saydamlaştırıldıktan sonra tuval de PNG gibi içeriden boşluklu durur; %100
+   verilince Dasi'nin kulaklıkları dairenin kenarına dayanıp kırpılıyor. */
+.ds-mesaj-avatar canvas { width: 80%; height: 80%; object-fit: contain; display: block; }
 .ds-dasi[data-dasi-state="thinking"] img,
 .ds-dasi[data-dasi-state="deep-research"] img { animation: dsNabiz 1.5s ease-in-out infinite; }
 .ds-dasi[data-dasi-state="welcome"] img,
@@ -416,6 +431,12 @@ body[data-sayfa="dasi"] .ds-oneri-ikon { width: var(--oneri-ikon); height: var(-
 
 /* ── Sohbet ────────────────────────────────────────────────────────────── */
 .ds-sohbet { display: flex; flex-direction: column; gap: 16px; margin: 6px 0 22px; }
+/* Yeni soru/cevap bloğu yumuşak girsin — balonların bir anda "patlaması" sert
+   duruyordu. Blok elemanı yeniden çizimlerde korunduğu için animasyon bir kez
+   çalışır, geri bildirim sonrası yeniden çizimde tekrarlamaz. */
+.ds-sohbet-blok { animation: dsMesajGir .32s cubic-bezier(.4, 0, .2, 1) both; }
+@keyframes dsMesajGir { from { opacity: 0; transform: translateY(10px); } }
+@media (prefers-reduced-motion: reduce) { .ds-sohbet-blok { animation: none; } }
 .ds-mesaj { display: flex; gap: 12px; max-width: 100%; }
 .ds-mesaj-dasi { align-items: flex-start; }
 .ds-mesaj-kullanici { justify-content: flex-end; }
@@ -425,6 +446,19 @@ body[data-sayfa="dasi"] .ds-oneri-ikon { width: var(--oneri-ikon); height: var(-
   display: grid; place-items: center; overflow: hidden;
 }
 .ds-mesaj-avatar img { width: 30px; height: 30px; object-fit: contain; }
+/* Video avatar daireyi tamamen doldurur (kapsayıcıda zaten overflow:hidden var).
+   PNG 30px ortalanmış kalıyor çünkü onun kendi saydam boşluğu var; videonun
+   arka planı opak olduğu için kırpılmadan bırakılırsa dairede gri kenar oluşur. */
+.ds-mesaj-avatar video { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+/* Araştırma ve cevap avatarı büyük: animasyon Dasi'nin o an ne yaptığını
+   sohbetin içinden okutuyor, 38px'te ayrıntı kayboluyor. Sınıf HTML'e gömülü
+   (bkz. dasiMesaji → buyukAvatar) — geri bildirim sonrası balon yeniden
+   çizildiğinde avatarın küçülmemesi için gerekli. */
+.ds-mesaj-avatar.ds-avatar-buyuk {
+  width: 56px; height: 56px; flex-basis: 56px;
+  transition: width var(--ds-gecis), height var(--ds-gecis), flex-basis var(--ds-gecis);
+}
 .ds-balon {
   background: var(--ds-surface-solid); border: 1px solid var(--ds-border);
   border-radius: var(--ds-r-lg); padding: 14px 16px; max-width: 78%;
@@ -917,4 +951,62 @@ body[data-sayfa="dasi"] .ds-oneri-ikon { width: var(--oneri-ikon); height: var(-
 @media print {
   .ds-sidebar, .ds-topbar, .ds-dasi-kose, .ds-toast-alan, .ds-log-panel { display: none !important; }
   .ds-icerik { padding: 0; }
+}
+
+
+/* ═══ Sohbet moduna geçiş ═══════════════════════════════════════════════════
+   İlk mesaj gönderildiğinde hero, hızlı aksiyon chip'leri ve öneri kartları
+   kapanır; ekranda yalnızca sohbet ve giriş kutusu kalır. Yükseklik JS'te
+   ölçülüp sabitleniyor (bkz. sohbetModunaGec), burada yalnızca 0'a iniş var —
+   max-height tahminiyle yapılsaydı animasyonun ilk yarısı görünmezdi. */
+.ds-kapan {
+  overflow: hidden !important;
+  height: 0 !important;
+  min-height: 0 !important;
+  opacity: 0;
+  margin-top: 0 !important; margin-bottom: 0 !important;
+  padding-top: 0 !important; padding-bottom: 0 !important;
+  transform: translateY(-12px);
+  pointer-events: none;
+  transition: height .42s cubic-bezier(.4, 0, .2, 1),
+              margin .42s cubic-bezier(.4, 0, .2, 1),
+              padding .42s cubic-bezier(.4, 0, .2, 1),
+              transform .42s cubic-bezier(.4, 0, .2, 1),
+              opacity .26s ease;
+}
+
+/* Sohbet modunda düzen ChatGPT'deki gibi: mesajlar kendi içinde kayar, giriş
+   kutusu ekranın altına yapışır. Karşılama ekranı kapandıktan sonra kutu
+   sayfanın ortasında asılı kalmasın diye gerekli — .ds-icerik normalde blok
+   olduğundan #ds-icerik'in esneyebilmesi için o da flex'e çevriliyor.
+   min-height:0 zinciri şart: olmazsa iç kaydırma yerine sayfa uzar. */
+/* Sohbet moduna geçerken karşılama ekranı katlandığı için sayfa kaydırma
+   çubuğu kayboluyor ve içerik genişliği bir anda 15px sıçrıyordu (482→497).
+   Dasi ekranında çubuk yeri baştan ayrılır, geçiş yatayda hiç oynamaz. */
+html:has(body[data-sayfa="dasi"]) { scrollbar-gutter: stable; }
+
+body[data-sohbet-modu="acik"] .ds-icerik { display: flex; flex-direction: column; }
+body[data-sohbet-modu="acik"] #ds-icerik {
+  flex: 1; display: flex; flex-direction: column; min-height: 0; padding-top: 10px;
+  /* width:100% ŞART. .ds-icerik-govde'de margin:0 auto var; flex sütun
+     içinde otomatik yan boşluklar align-items:stretch'i iptal ediyor ve öğe
+     İÇERİK genişliğine düşüyor. Sonuç: araştırma sürerken sohbette yalnızca
+     kısa "yazıyor" balonu olduğu için kolon daralıyor, uzun cevap gelince
+     tekrar genişliyordu. width:100% genişliği içerikten bağımsız kılar,
+     max-width zaten üst sınırı koruyor. */
+  width: 100%;
+}
+body[data-sohbet-modu="acik"] #sohbet {
+  flex: 1 1 auto; overflow-y: auto; min-height: 0; margin-bottom: 14px;
+  /* Kaydırma çubuğu balonlara yapışmasın */
+  padding-right: 4px;
+  /* Çubuk yeri baştan ayrılır. Ayrılmazsa çubuk gelip gittikçe içerik
+     genişliği ~15px oynuyor ve giriş kutusunun alt satırı (Şirket/Etiket/
+     Kaynak) bir satırdan ikiye atlayıp düzen sıçrıyor. */
+  scrollbar-gutter: stable;
+}
+body[data-sohbet-modu="acik"] #soru-form { flex: 0 0 auto; }
+
+@media (prefers-reduced-motion: reduce) {
+  .ds-kapan { transition: none; }
 }

@@ -9,8 +9,8 @@ import {
   degerlendirCevap, postDerinArastirma, postGeribildirim, postFlag,
   getKBKayitlari, postKBOnerisi, dogrulaCevap
 } from '../api-client.js';
-import { Dasi } from '../dasi.js';
-import { GIZLILIK_SINIFLARI, UYGULAMA } from '../config.js';
+import { Dasi, medyaYaz } from '../dasi.js';
+import { GIZLILIK_SINIFLARI, UYGULAMA, DASI_ASSETLERI } from '../config.js';
 import { ikon } from '../ikonlar.js';
 import {
   $, $$, html, kacir, kisalt, rozet, verifiedRozet, etiketler as etiketlerHTML,
@@ -24,6 +24,11 @@ let tumSirketler = [];
 let seciliEtiketler = [];
 let aktifSoru = null;      // { id, ... } — açık sohbetteki soru
 let oneriZamanlayici = null;
+// Etiket önerisi isteklerinin nesil sayacı. Öneri getirme async olduğu için
+// soru gönderildikten SONRA dönen bir yanıt, gizlenmiş öneri satırını tekrar
+// açıp giriş kutusunu büyütüyordu — sohbet alanı bir anda daralıp cevap
+// gelince düzeliyordu. Nesil değiştiyse geç gelen yanıt yazılmaz.
+let oneriNesli = 0;
 
 // Hızlı aksiyon chip'leri — referans tasarımdaki 5 chip + 6. kart (Bilgi Bankası).
 // Her chip'in GÖRÜNÜR bir etkisi olmalı; yalnızca odak veren chip "çalışmıyor"
@@ -129,6 +134,42 @@ async function onerilerHTML() {
 
 /* ═══ Sohbet ══════════════════════════════════════════════════════════════ */
 
+/**
+ * İlk mesajla birlikte karşılama ekranını kapatır: hero, hızlı aksiyon
+ * chip'leri ve öneri kartları katlanarak kaybolur, geriye sohbet ile giriş
+ * kutusu kalır. Tek yönlüdür — sohbet başladıktan sonra karşılama geri gelmez,
+ * sayfa yenilenince doğal olarak sıfırlanır.
+ *
+ * Yükseklik burada ölçülüp piksel olarak sabitleniyor; CSS'e 0'a inişi
+ * bırakıyoruz. Sabit bir max-height tahminiyle yapılsaydı gerçek yükseklik
+ * tahminden küçük olduğunda animasyonun ilk yarısı boşa geçerdi.
+ */
+function sohbetModunaGec() {
+  if (document.body.dataset.sohbetModu === 'acik') return;
+  document.body.dataset.sohbetModu = 'acik';
+
+  const azalt = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+
+  ['.ds-hero', '.ds-chipler', '#oneri-alani'].forEach(secici => {
+    const el = document.querySelector(secici);
+    if (!el) return;
+    el.setAttribute('aria-hidden', 'true');
+
+    if (azalt) { el.style.display = 'none'; return; }
+
+    el.style.height = `${el.offsetHeight}px`;
+    void el.offsetHeight;                       // ölçülen yüksekliği uygula, sonra kapat
+    el.classList.add('ds-kapan');
+    // Kapanma bitince akıştan tamamen çıkar; height:0 kalsaydı öğe ekran
+    // okuyucu ve sekme sırasında görünmeye devam ederdi.
+    el.addEventListener('transitionend', function bitti(e) {
+      if (e.propertyName !== 'height') return;
+      el.removeEventListener('transitionend', bitti);
+      el.style.display = 'none';
+    });
+  });
+}
+
 function sohbetAlaniGetir() {
   let el = $('#sohbet');
   if (!el) {
@@ -165,16 +206,42 @@ function kullaniciMesaji(metin, meta = '') {
     </div></div>`;
 }
 
-function dasiMesaji(icerik, { sinif = '', id = '' } = {}) {
+function dasiMesaji(icerik, { sinif = '', id = '', buyukAvatar = false } = {}) {
   return `<div class="ds-mesaj ds-mesaj-dasi" ${id ? `id="${id}"` : ''}>
-    <div class="ds-mesaj-avatar"><img src="${dasi.gorsel()}" alt="Dasi"></div>
+    <div class="ds-mesaj-avatar ${buyukAvatar ? 'ds-avatar-buyuk' : ''}">
+      <img src="${dasi.gorsel()}" alt="Dasi"></div>
     <div class="ds-balon ${sinif}">${icerik}</div>
   </div>`;
 }
 
 function yaziyorMesaji() {
   return dasiMesaji('<span class="ds-yaziyor"><span></span><span></span><span></span></span>',
-    { id: 'yaziyor' });
+    { id: 'yaziyor', buyukAvatar: true });
+}
+
+/**
+ * Yazıyor göstergesinin avatarına o anki araştırma animasyonunu basar.
+ * HTML string olarak değil sonradan DOM üzerinden yapılıyor ki medyaYaz'ın
+ * yedekleme mantığı (video yoksa PNG, hareket azaltma tercihi) devrede kalsın.
+ */
+/**
+ * Cevap balonunun avatarında o state'in animasyonunu oynatır. answering
+ * dongu'suz tanımlı olduğu için video BİR KEZ oynar ve son karede kalır.
+ *
+ * Blok içindeki SON Dasi avatarı hedef alınır: not-found akışında cevaptan
+ * önce bir uyarı balonu ekleniyor, animasyonun cevabın kendisine binmesi gerek.
+ * Videosu olmayan state'lerde medyaYaz sessizce PNG'ye düşer.
+ */
+function cevapAvatariCanlandir(blok, durum) {
+  const avatarlar = blok.querySelectorAll('.ds-mesaj-dasi .ds-mesaj-avatar');
+  const avatar = avatarlar[avatarlar.length - 1];
+  if (avatar) medyaYaz(avatar, DASI_ASSETLERI[durum], durum);
+}
+
+function yaziyorAvatariCanlandir(kap, durum) {
+  const avatar = kap.querySelector('#yaziyor .ds-mesaj-avatar');
+  if (!avatar) return;
+  medyaYaz(avatar, DASI_ASSETLERI[durum], durum);
 }
 
 /** Bir cevabı sohbet balonu olarak çizer — aksiyon butonlarıyla. */
@@ -247,17 +314,22 @@ function cevapBalonu(cevap, soru) {
     ${maskeliNot(cevap.maskeli)}
     ${kaynaklar}${uyarilar}
     <div class="ds-satir-aksiyon">${aksiyonlar.join('')}</div>`,
-    { sinif: bulunamadi ? 'uyari' : '' });
+    { sinif: bulunamadi ? 'uyari' : '', buyukAvatar: true });
 }
 
 /* ═══ Akış ════════════════════════════════════════════════════════════════ */
 
 async function soruGonder(metin) {
+  sohbetModunaGec();
   const sohbet = sohbetAlaniGetir();
   const sirketId = $('#soru-sirket').value || null;
   const sirket = tumSirketler.find(s => s.id === sirketId);
   const kaynak = $('#soru-kaynak').value;
   const gizlilik = $('#soru-form').dataset.gizlilik || 'genel';
+
+  // Etiketler formu SIFIRLAMADAN ÖNCE kopyalanır: kutu artık soru gönderilir
+  // gönderilmez boşaltıldığı için seciliEtiketler o noktada temizlenmiş oluyor.
+  const etiketIdleri = seciliEtiketler.map(t => t.id);
 
   const metaParcalari = [];
   if (sirket) metaParcalari.push(kacir(sirket.ad));
@@ -269,12 +341,17 @@ async function soruGonder(metin) {
   gecici.innerHTML = kullaniciMesaji(metin, metaParcalari.join(' · ')) + yaziyorMesaji();
   sohbet.appendChild(gecici);
   dasi.gec('thinking');
+  yaziyorAvatariCanlandir(gecici, 'thinking');
+  // Kutu ve etiket önerisi satırı BURADA temizlenir, cevap geldiğinde değil.
+  // Cevaba bırakılınca giriş kutusu araştırma boyunca dolu ve yüksek kalıyor,
+  // cevap gelince bir anda kısalıp sohbet alanını sıçratıyordu.
+  formSifirla();
   gecici.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 
   const sonuc = await guvenli(() => postSoru({
     metin,
     sirket_id: sirketId,
-    tag_id: seciliEtiketler.map(t => t.id),
+    tag_id: etiketIdleri,
     gizlilik_sinifi: gizlilik,
     kaynak_tercihi: kaynak
   }), { mesaj: 'Soru gönderilemedi.' });
@@ -301,7 +378,7 @@ async function soruGonder(metin) {
       { sinif: 'uyari' }));
   }
   gecici.insertAdjacentHTML('beforeend', cevapBalonu(cevap, sonuc));
-  formSifirla();
+  cevapAvatariCanlandir(gecici, bulunamadi ? 'not-found' : 'answering');
   gecici.lastElementChild.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   sayaclariYenile();
   // 14 §5: cevap sunulduktan sonra Dasi yeniden dinlemeye döner
@@ -329,6 +406,10 @@ function formSifirla() {
   $('#gonder-btn').disabled = true;
   seciliEtiketler = [];
   $('#soru-etiket').value = '';
+  // Bekleyen ve uçmakta olan öneri isteklerini iptal et — ikisi de sıfırlamadan
+  // sonra öneri satırını geri açıp kutunun yüksekliğini oynatıyor.
+  clearTimeout(oneriZamanlayici);
+  oneriNesli++;
   $('#etiket-onerileri').classList.add('ds-gizle');
   etiketSeciciGuncelle();
 }
@@ -345,8 +426,10 @@ function etiketSeciciGuncelle() {
 /** Tag önerisi — FR-1. Motor api-client.js'te (oneriEtiketler), UI'da değil. */
 async function etiketOnerileriniGoster(metin) {
   const kutu = $('#etiket-onerileri');
+  const nesil = ++oneriNesli;
   if (metin.trim().length < 8) { kutu.classList.add('ds-gizle'); return; }
   const oneriler = await oneriEtiketler({ metin });
+  if (nesil !== oneriNesli) return;                 // form sıfırlandı / yeni istek geldi
   if (!oneriler.length) { kutu.classList.add('ds-gizle'); return; }
   kutu.innerHTML = `<span class="ds-kucuk ds-soluk">${ikon('sparkles')} Önerilen etiketler:</span>
     ${oneriler.map(t => {
@@ -574,6 +657,7 @@ async function derinArastirmaYap(soruId, btn) {
   blok.insertAdjacentHTML('beforeend', dasiMesaji(
     `<div class="ds-balon-metin">${kacir(dasi.mesaj('deep-research'))}</div>
      <span class="ds-yaziyor"><span></span><span></span><span></span></span>`, { id: 'yaziyor' }));
+  yaziyorAvatariCanlandir(blok, 'deep-research');
   blok.lastElementChild.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 
   const cevap = await butonlaCalis(btn, () => guvenli(() => postDerinArastirma(soruId),
@@ -583,6 +667,7 @@ async function derinArastirmaYap(soruId, btn) {
   if (!cevap) { dasi.gec('error'); return; }
   dasi.gec('answering');
   await soruyuYenidenCiz(soruId);
+  cevapAvatariCanlandir(soruBlokGetir(soruId), 'answering');
   soruBlokGetir(soruId).insertAdjacentHTML('beforeend', bilgiKutu(
     'Derin Araştırma sonucu doğrulanmamış (verified: false) olarak kaydedildi. Bir Bilgi Uzmanı inceleyip onaylarsa doğrulanmış statüsüne yükselir.'));
   sayaclariYenile();
@@ -646,7 +731,14 @@ async function kbOnerisiSor(soru, cevap) {
   html('#ds-icerik', heroHTML(kullanici) + girisHTML() +
     '<div id="oneri-alani" style="margin-top:8px"></div>');
 
-  dasi = new Dasi($('#dasi-gorsel'), { durumYazisi: $('#dasi-durum'), baslangic: 'idle' });
+  dasi = new Dasi($('#dasi-gorsel'), {
+    durumYazisi: $('#dasi-durum'),
+    baslangic: 'idle',
+    // Hero yalnızca "Dasi burada" hissini veren nötr loop'u oynatır. Araştırma
+    // animasyonu sohbetteki yazıyor göstergesinin avatarında — kullanıcı soru
+    // sorduğunda gözü orada oluyor, hero zaten yukarı kayıp görünmez oluyor.
+    videoDurumlari: ['idle', 'welcome', 'listening']
+  });
 
   // 14 §5: IDLE → WELCOME
   setTimeout(() => dasi.gec('welcome'), 400);

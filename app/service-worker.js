@@ -21,6 +21,10 @@ const KABUK = [
   'assets/dasi/dasi-success.png', 'assets/dasi/dasi-not-found.png',
   'assets/dasi/dasi-expert-help.png', 'assets/dasi/dasi-error.png',
   'assets/dasi/dasi-listening.png',
+  // Dasi animasyonları. Henüz konmamış dosyalar allSettled sayesinde kurulumu
+  // çökertmez; video eklendikçe bu listeye de bir satır düşülmeli.
+  'assets/dasi/dasi-idle.mp4', 'assets/dasi/dasi-thinking.mp4',
+  'assets/dasi/dasi-answering.mp4',
   'manifest.json'
 ];
 

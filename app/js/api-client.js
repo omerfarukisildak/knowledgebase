@@ -230,7 +230,12 @@ export async function getSoru(id) {
  */
 export async function postSoru({ metin, sirket_id = null, tag_id = [], gizlilik_sinifi = 'genel', kaynak_tercihi = 'resmi_mevzuat' } = {}) {
   if (!metin || !metin.trim()) throw new Error('Soru metni boş olamaz.');
-  await gecikme(240);
+  // Dasi bu süre boyunca THINKING state'inde kalır (14 §2). Başlangıçta 240 ms
+  // vardı: gerçek bir RAG sorgusu saniyeler sürdüğü için hem thinking animasyonu
+  // görünmüyor hem de "anında cevap" hissi sistemin gerçekten araştırdığı
+  // izlenimini zayıflatıyordu. thinking videosu 2,1 sn olduğundan loop en az bir
+  // tam tur atsın diye bunun üzerinde tutuluyor.
+  await gecikme(3400);
   const s = store();
   const kullanici = await getMevcutKullanici();
 
