@@ -1,0 +1,1219 @@
+// api-client.js — Datassist Bilgi Bankası
+// ╔══════════════════════════════════════════════════════════════════════════╗
+// ║  BURASI DEĞİŞECEK OLAN TEK YER (13-api-sozlesmesi.md §1)                 ║
+// ║                                                                          ║
+// ║  Backend hazır olduğunda yalnızca bu dosyadaki fonksiyon GÖVDELERİ        ║
+// ║  fetch() çağrılarına dönüşür. Fonksiyon adları, parametreleri ve dönen    ║
+// ║  veri şekli aynı kalır — hiçbir ekran dosyasında değişiklik gerekmez.     ║
+// ║                                                                          ║
+// ║  Her fonksiyon async'tir (mock veri dönse bile) — gerçek API çağrılarıyla ║
+// ║  imza uyumu için (13 §2).                                                ║
+// ╚══════════════════════════════════════════════════════════════════════════╝
+
+import * as seed from './mock-data.js';
+import { log, hata } from './log.js';
+
+// ═══════════════════════════════════════════════════════════════════════════
+// STORE — sayfa geçişlerinde state korunması
+//
+// 11-prototip-notu.md §3 istisnası: çok sayfalı yapıda (her ekran ayrı .html)
+// sayfa geçişlerinde state korunması gerektiğinden sessionStorage YALNIZCA
+// burada, tamamen gizli şekilde kullanılır. Hiçbir ekran bunu görmez veya
+// çağırmaz. Sekme kapanınca sıfırlanır, mock-data.js seed kaynağı olarak kalır.
+// ═══════════════════════════════════════════════════════════════════════════
+
+const STORE_KEY = 'ds-kb-store-v1';
+const OTURUM_KEY = 'ds-kb-oturum-v1';
+
+const KOLEKSIYONLAR = [
+  'kullanicilar', 'sirketler', 'etiketler', 'mevzuatKaynaklar', 'mevzuatIcerik',
+  'kbKayitlari', 'sorular', 'cevaplar', 'geribildirimler', 'flaglar',
+  'knowHowNotlari', 'bulten'
+];
+
+function tazeSeed() {
+  // Derin kopya — seed dizileri asla mutasyona uğramaz.
+  return {
+    kullanicilar: yapKopya(seed.mockKullanicilar),
+    sirketler: yapKopya(seed.mockSirketler),
+    etiketler: yapKopya(seed.mockEtiketler),
+    mevzuatKaynaklar: yapKopya(seed.mockMevzuatKaynaklar),
+    mevzuatIcerik: yapKopya(seed.mockMevzuatIcerik),
+    kbKayitlari: yapKopya(seed.mockKBKayitlari),
+    sorular: yapKopya(seed.mockSorular),
+    cevaplar: yapKopya(seed.mockCevaplar),
+    geribildirimler: yapKopya(seed.mockGeribildirimler),
+    flaglar: yapKopya(seed.mockFlaglar),
+    knowHowNotlari: yapKopya(seed.mockKnowHowNotlari),
+    bulten: yapKopya(seed.mockBulten)
+  };
+}
+
+function yapKopya(x) {
+  return typeof structuredClone === 'function'
+    ? structuredClone(x)
+    : JSON.parse(JSON.stringify(x));
+}
+
+let _store = null;
+
+function store() {
+  if (_store) return _store;
+  try {
+    const kayitli = sessionStorage.getItem(STORE_KEY);
+    if (kayitli) {
+      const parsed = JSON.parse(kayitli);
+      // Eksik koleksiyon varsa (şema genişlemesi) seed'den tamamla
+      const temel = tazeSeed();
+      _store = { ...temel, ...parsed };
+      for (const k of KOLEKSIYONLAR) if (!Array.isArray(_store[k])) _store[k] = temel[k];
+      return _store;
+    }
+  } catch (e) {
+    hata('Oturum verisi okunamadı, seed veriye dönülüyor.', e);
+  }
+  _store = tazeSeed();
+  yaz();
+  return _store;
+}
+
+function yaz() {
+  try {
+    sessionStorage.setItem(STORE_KEY, JSON.stringify(_store));
+  } catch (e) {
+    // Kota dolabilir — prototipte kritik değil, akış bellek üzerinden sürer.
+    hata('Oturum verisi yazılamadı; veri yalnızca bu sayfada geçerli olacak.', e);
+  }
+}
+
+/** Prototip yardımcısı: tüm veriyi seed hâline döndürür (Ayarlar ekranı kullanır). */
+export async function sifirlaPrototipVerisi() {
+  _store = tazeSeed();
+  yaz();
+  log('Prototip verisi seed hâline sıfırlandı.');
+  return { ok: true };
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// YARDIMCILAR (dışa açılmaz)
+// ═══════════════════════════════════════════════════════════════════════════
+
+const gecikme = (ms = 120) => new Promise(r => setTimeout(r, ms));
+
+function yeniId(onek) {
+  const rastgele = (typeof crypto !== 'undefined' && crypto.randomUUID)
+    ? crypto.randomUUID().slice(0, 8)
+    : Math.random().toString(36).slice(2, 10);
+  return `${onek}_${rastgele}`;
+}
+
+function simdi() {
+  return new Date().toISOString().slice(0, 19);
+}
+
+/** V8: tarih-only kayıtlarda saat 09:00 varsayılır. */
+function zaman(s) {
+  if (!s) return null;
+  return s.length <= 10 ? new Date(`${s}T09:00:00`) : new Date(s);
+}
+
+function trLower(s) {
+  return (s || '').toLocaleLowerCase('tr-TR');
+}
+
+/**
+ * V3 / 04-KVKK §4: Prototipte otomatik PII TESPİTİ YOKTUR (11 §2 "basitleştirilmiş").
+ * Maskeleme yalnızca gizlilik_sinifi === 'kisisel_veri' olarak İŞARETLENMİŞ
+ * kayıtlarda, basit ad-soyad kalıbı üzerinde uygulanır.
+ * Gerçek tespit motoru Faz 3'te devreye girer (11 §4).
+ */
+function maskeleMetin(metin, gizlilikSinifi) {
+  if (gizlilikSinifi !== 'kisisel_veri' || !metin) return metin;
+  return metin
+    // Ad Soyad kalıbı (iki büyük harfle başlayan ardışık kelime)
+    .replace(/\b([A-ZÇĞİÖŞÜ])[a-zçğıöşü]+\s+([A-ZÇĞİÖŞÜ])[a-zçğıöşü]+\b/g, '$1*** $2***')
+    // TCKN
+    .replace(/\b\d{11}\b/g, '***********')
+    // IBAN
+    .replace(/\bTR\d{2}[\dA-Z ]{10,}\b/gi, 'TR** **** **** ****');
+}
+
+function maskeliSoru(s) {
+  if (!s) return s;
+  return { ...s, metin: maskeleMetin(s.metin, s.gizlilik_sinifi), maskeli: s.gizlilik_sinifi === 'kisisel_veri' };
+}
+
+function maskeliKB(k) {
+  if (!k) return k;
+  return {
+    ...k,
+    baslik: maskeleMetin(k.baslik, k.gizlilik_sinifi),
+    icerik: maskeleMetin(k.icerik, k.gizlilik_sinifi),
+    maskeli: k.gizlilik_sinifi === 'kisisel_veri'
+  };
+}
+
+function maskeliCevap(c, gizlilikSinifi) {
+  if (!c) return c;
+  return { ...c, metin: maskeleMetin(c.metin, gizlilikSinifi), maskeli: gizlilikSinifi === 'kisisel_veri' };
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// 13 §5 — KİMLİK (mock login)
+// ═══════════════════════════════════════════════════════════════════════════
+
+/** GET /api/me — Oturum açan kullanıcı + rolü (SSO/mock login) */
+export async function getMevcutKullanici() {
+  await gecikme(40);
+  const s = store();
+  let id = null;
+  try { id = sessionStorage.getItem(OTURUM_KEY); } catch (e) { /* yoksay */ }
+  const k = s.kullanicilar.find(u => u.id === id);
+  // Varsayılan: mock veride Admin olan Ömer (13 §5 "sabit bir mock kullanıcı")
+  return k || s.kullanicilar.find(u => u.id === 'u5') || s.kullanicilar[0];
+}
+
+/**
+ * Prototip yardımcısı — mock login rol seçicisi (11 §2 "Mock login").
+ * Gerçek SSO geldiğinde bu fonksiyon kaldırılır; getMevcutKullanici() token'dan okur.
+ */
+export async function setMevcutKullanici(kullanici_id) {
+  const s = store();
+  const k = s.kullanicilar.find(u => u.id === kullanici_id);
+  if (!k) throw new Error(`Kullanıcı bulunamadı: ${kullanici_id}`);
+  try { sessionStorage.setItem(OTURUM_KEY, kullanici_id); } catch (e) { hata('Oturum yazılamadı', e); }
+  log(`Oturum değişti: ${k.ad} (${k.rol})`);
+  return k;
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// SORULAR
+// ═══════════════════════════════════════════════════════════════════════════
+
+/** GET /api/sorular — Soruları filtreli listele */
+export async function getSorular({ sirket_id, durum, soran_id } = {}) {
+  await gecikme();
+  const s = store();
+  return s.sorular
+    .filter(q =>
+      (!sirket_id || q.sirket_id === sirket_id) &&
+      (!durum || q.durum === durum) &&
+      (!soran_id || q.soran_id === soran_id)
+    )
+    .map(q => ({
+      ...maskeliSoru(q),
+      cevap_sayisi: s.cevaplar.filter(c => c.soru_id === q.id).length,
+      flag_sayisi: s.flaglar.filter(f => f.hedef_tip === 'soru' && f.hedef_id === q.id && f.durum !== 'kapandi').length
+    }))
+    .sort((a, b) => (zaman(b.created_at) - zaman(a.created_at)));
+}
+
+/** GET /api/sorular/:id — Tek soru + cevapları */
+export async function getSoru(id) {
+  await gecikme(80);
+  const s = store();
+  const q = s.sorular.find(x => x.id === id);
+  if (!q) return null;
+  const cevaplar = s.cevaplar
+    .filter(c => c.soru_id === id)
+    .map(c => ({
+      ...maskeliCevap(c, q.gizlilik_sinifi),
+      geribildirimler: s.geribildirimler.filter(g => g.hedef_tip === 'cevap' && g.hedef_id === c.id)
+    }))
+    .sort((a, b) => zaman(a.created_at) - zaman(b.created_at));
+  return { ...maskeliSoru(q), cevaplar };
+}
+
+/**
+ * POST /api/sorular — Yeni soru oluştur (otomatik cevap tetiklenir)
+ * Parametreler (13 §2.1 ile genişletildi): gizlilik_sinifi, kaynak_tercihi
+ */
+export async function postSoru({ metin, sirket_id = null, tag_id = [], gizlilik_sinifi = 'genel', kaynak_tercihi = 'resmi_mevzuat' } = {}) {
+  if (!metin || !metin.trim()) throw new Error('Soru metni boş olamaz.');
+  await gecikme(240);
+  const s = store();
+  const kullanici = await getMevcutKullanici();
+
+  const soru = {
+    id: yeniId('q'),
+    metin: metin.trim(),
+    soran_id: kullanici.id,
+    sirket_id: sirket_id || null,
+    tag_id: Array.isArray(tag_id) ? tag_id : [],
+    durum: 'acik',
+    created_at: simdi(),
+    gizlilik_sinifi,
+    kaynak_tercihi
+  };
+  s.sorular.push(soru);
+
+  // ─── Otomatik cevap motoru ───
+  // 11 §2: MOCK — basit metin/etiket eşleşmesi. 03 §3: eşleşme yoksa asla uydurulmaz.
+  const eslesme = kbEslesmesiBul(s, soru);
+  let cevap;
+  if (eslesme.length) {
+    const en_iyi = eslesme[0];
+    cevap = {
+      id: yeniId('c'),
+      soru_id: soru.id,
+      tip: 'otomatik',
+      metin: `${en_iyi.baslik}\n\n${en_iyi.icerik}`,
+      cevaplayan_id: null,
+      referanslar: eslesme.slice(0, 3).map(k => k.id),
+      ekler: [],
+      verified: false,
+      verified_by: null,
+      created_at: simdi()
+    };
+    soru.durum = 'otomatik_cevaplandi';
+  } else {
+    cevap = {
+      id: yeniId('c'),
+      soru_id: soru.id,
+      tip: 'otomatik',
+      metin: 'Bu konuda kayıtlı bilgi bulunamadı.',
+      cevaplayan_id: null,
+      referanslar: [],
+      ekler: [],
+      verified: false,
+      verified_by: null,
+      created_at: simdi(),
+      bulunamadi: true
+    };
+    soru.durum = 'otomatik_cevaplandi';
+  }
+  s.cevaplar.push(cevap);
+  yaz();
+  log(`Soru oluşturuldu: ${soru.id} — ${eslesme.length ? `${eslesme.length} KB eşleşmesi` : 'eşleşme yok'}`);
+  return { ...maskeliSoru(soru), cevaplar: [maskeliCevap(cevap, soru.gizlilik_sinifi)] };
+}
+
+/**
+ * Otomatik cevap eşleştirme — 03 §3.
+ * MOCK motor: etiket + anahtar kelime skorlaması. Gerçek mimaride bu blok
+ * embedding tabanlı anlamsal aramayla değiştirilir; imza aynı kalır.
+ * ARŞİV kayıtları kaynak olarak kullanılmaz (05 §6).
+ */
+function kbEslesmesiBul(s, soru) {
+  const metin = trLower(soru.metin);
+  const disi = new Set(seed.mockEslesmeDisiSozcukler.map(trLower));
+  // Soru kalıbı ve alan-geneli sözcükler ayıklanır: bunlar hemen her kayıtta
+  // geçtiği için eşleşme kanıtı sayılamaz (bkz. NOTLAR.md V26).
+  const kelimeler = metin
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter(w => w.length > 3 && !disi.has(w));
+
+  return s.kbKayitlari
+    .filter(k => k.durum === 'yayinda')
+    // 05 §5: PII/maskeleme gerekçeli açık flag varsa kaynak olarak kullanılmaz
+    .filter(k => !s.flaglar.some(f =>
+      f.hedef_tip === 'kb_kaydi' && f.hedef_id === k.id &&
+      f.durum === 'acik' && /pii|maskele|kişisel veri/i.test(f.gerekce)
+    ))
+    .map(k => {
+      // ── METİN SKORU: sorunun sözcükleriyle gerçek örtüşme ──
+      // Bu, "konu gerçekten aynı mı" sorusunun tek dürüst kanıtıdır.
+      let metinSkoru = 0;
+      const havuz = trLower(`${k.baslik} ${k.icerik}`);
+      for (const w of kelimeler) if (havuz.includes(w)) metinSkoru += 1;
+      // Etiket sözlüğü üzerinden dolaylı eşleşme (03 §4 tagging motoru)
+      for (const t of (k.tag_id || [])) {
+        for (const kk of (seed.mockTagSozlugu[t] || [])) {
+          if (metin.includes(trLower(kk))) metinSkoru += 2;
+        }
+      }
+
+      // ── BAĞLAM SKORU: yalnızca SIRALAMA için, nitelendirme için değil ──
+      const ortakTag = (k.tag_id || []).filter(t => (soru.tag_id || []).includes(t));
+      let baglamSkoru = ortakTag.length * 5;
+      if (soru.sirket_id && k.sirket_id === soru.sirket_id) baglamSkoru += 3;
+
+      return { ...k, _metinSkoru: metinSkoru, _skor: metinSkoru + baglamSkoru };
+    })
+    // KRİTİK KURAL (Vizyon İlke #1 — "asla uydurma cevap üretilmez"):
+    // Etiket veya şirket eşleşmesi TEK BAŞINA cevap üretmeye yetmez. Kullanıcı
+    // alakasız bir etiket seçtiğinde (ya da eski seçim kaldığında) sistem
+    // konuyla ilgisiz bir kaydı "cevap" diye sunardı. Nitelendirme yalnızca
+    // metin örtüşmesine bakar; etiket/şirket sadece sıralamayı iyileştirir.
+    .filter(k => k._metinSkoru >= 2)
+    .sort((a, b) => b._skor - a._skor)
+    .map(maskeliKB);
+}
+
+/** POST /api/cevaplar/:id/degerlendir — Yeterli/yetersiz işaretle */
+export async function degerlendirCevap(cevap_id, { yeterli } = {}) {
+  await gecikme(160);
+  const s = store();
+  const c = s.cevaplar.find(x => x.id === cevap_id);
+  if (!c) throw new Error(`Cevap bulunamadı: ${cevap_id}`);
+  const q = s.sorular.find(x => x.id === c.soru_id);
+  if (!q) throw new Error(`Soru bulunamadı: ${c.soru_id}`);
+
+  c.degerlendirme = yeterli ? 'yeterli' : 'yetersiz';
+  if (yeterli) {
+    q.durum = 'cozuldu';
+    q.cozum_tarihi = simdi();
+  } else {
+    // PRD §4.3 — ortak havuza düşer, kişiye ATANMAZ
+    q.durum = 'eskale_edildi';
+    q.eskalasyon_tarihi = simdi();
+  }
+  yaz();
+  log(`Cevap değerlendirildi: ${cevap_id} → ${c.degerlendirme}; soru ${q.id} → ${q.durum}`);
+  return { soru: maskeliSoru(q), cevap: maskeliCevap(c, q.gizlilik_sinifi) };
+}
+
+/**
+ * POST /api/sorular/:id/derin-arastirma — Derin Araştırma tetikle
+ * 11 §2: MOCK — sabit kaynak listesinden "bulunmuş gibi" cevap simülasyonu.
+ * 03 §3: kaynak önceliği sırasıyla taranır (resmi → kurum duyurusu → içtihat → özel).
+ */
+export async function postDerinArastirma(soru_id) {
+  await gecikme(900); // araştırma hissi — Dasi THINKING state'inde kalır
+  const s = store();
+  const q = s.sorular.find(x => x.id === soru_id);
+  if (!q) throw new Error(`Soru bulunamadı: ${soru_id}`);
+
+  const harita = seed.mockDerinArastirmaHaritasi;
+  const kaynakIdler = new Set();
+  for (const t of (q.tag_id || [])) (harita[t] || []).forEach(k => kaynakIdler.add(k));
+  if (!kaynakIdler.size) harita._varsayilan.forEach(k => kaynakIdler.add(k));
+
+  const kaynaklar = s.mevzuatKaynaklar
+    .filter(k => kaynakIdler.has(k.id) && k.aktif)
+    .sort((a, b) => a.oncelik - b.oncelik);
+
+  // İlgili mevzuat içeriğinden özet kur — uydurma yok, mevcut içerikten türetilir
+  const icerikler = s.mevzuatIcerik.filter(mi => kaynaklar.some(k => k.id === mi.kaynak_id));
+  const govde = icerikler.length
+    ? icerikler.slice(0, 2).map(mi => `• ${mi.baslik}: ${mi.icerik}`).join('\n')
+    : 'Taranan kaynaklarda bu soruya doğrudan karşılık gelen bir içerik bulunamadı.';
+
+  // K kuralı 3 ve 4 (03 §5) — içtihat/özelge uyarıları
+  const uyarilar = [];
+  if (kaynaklar.some(k => k.tur === 'ictihat')) uyarilar.push('Tek bir yargı kararı genel kural olarak sunulamaz (kaynak kuralı K-3).');
+  if (kaynaklar.some(k => k.tur === 'ozel_kaynak')) uyarilar.push('Özel kaynaklar yalnızca destek amaçlıdır; çelişki hâlinde resmi kaynak esas alınır (K-7).');
+
+  const cevap = {
+    id: yeniId('c'),
+    soru_id,
+    tip: 'derin_arastirma',
+    metin: govde,
+    cevaplayan_id: null,
+    referanslar: kaynaklar.map(k => k.id),
+    ekler: [],
+    verified: false,      // 03 §3: verified:false başlar
+    verified_by: null,
+    created_at: simdi(),
+    taranan_kaynaklar: kaynaklar.map(k => ({ id: k.id, ad: k.ad, url: k.url, tur: k.tur, oncelik: k.oncelik })),
+    uyarilar
+  };
+  s.cevaplar.push(cevap);
+  if (q.durum === 'acik') q.durum = 'otomatik_cevaplandi';
+  yaz();
+  log(`Derin Araştırma: ${soru_id} — ${kaynaklar.length} kaynak tarandı (mock)`);
+  return maskeliCevap(cevap, q.gizlilik_sinifi);
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// ESKALASYON HAVUZU (ortak — kişiye atanmaz, PRD §3)
+// ═══════════════════════════════════════════════════════════════════════════
+
+/** GET /api/havuz — Eskalasyon havuzundaki açık sorular */
+export async function getHavuz() {
+  await gecikme();
+  const s = store();
+  return s.sorular
+    .filter(q => q.durum === 'eskale_edildi')
+    .map(q => {
+      const bas = zaman(q.eskalasyon_tarihi || q.created_at);
+      return {
+        ...maskeliSoru(q),
+        soran: s.kullanicilar.find(u => u.id === q.soran_id) || null,
+        sirket: s.sirketler.find(c => c.id === q.sirket_id) || null,
+        bekleme_saati: bas ? Math.max(0, Math.round((Date.now() - bas.getTime()) / 36e5)) : null,
+        onceki_cevaplar: s.cevaplar.filter(c => c.soru_id === q.id).map(c => maskeliCevap(c, q.gizlilik_sinifi))
+      };
+    })
+    .sort((a, b) => (b.bekleme_saati ?? 0) - (a.bekleme_saati ?? 0)); // en uzun bekleyen üstte (07 §3)
+}
+
+/** POST /api/sorular/:id/uzman-cevap — Bilgi Uzmanı cevabı (verified otomatik olur) */
+export async function cevaplaSoru(soru_id, { metin, ekler = [] } = {}) {
+  if (!metin || !metin.trim()) throw new Error('Cevap metni boş olamaz.');
+  await gecikme(220);
+  const s = store();
+  const q = s.sorular.find(x => x.id === soru_id);
+  if (!q) throw new Error(`Soru bulunamadı: ${soru_id}`);
+  const kullanici = await getMevcutKullanici();
+  if (kullanici.rol !== 'bilgi_uzmani') {
+    throw new Error('Bu işlem için Bilgi Uzmanı yetkisi gerekir (PRD §3).');
+  }
+
+  const cevap = {
+    id: yeniId('c'),
+    soru_id,
+    tip: 'uzman',
+    metin: metin.trim(),
+    cevaplayan_id: kullanici.id,
+    referanslar: [],
+    ekler: Array.isArray(ekler) ? ekler : [],
+    verified: true,            // PRD §4.3 / FR-5: otomatik verified
+    verified_by: kullanici.id,
+    created_at: simdi()
+  };
+  s.cevaplar.push(cevap);
+  q.durum = 'cozuldu';
+  q.cozum_tarihi = simdi();
+  yaz();
+  log(`Uzman cevabı: ${soru_id} ← ${kullanici.ad} (verified)`);
+  return { soru: maskeliSoru(q), cevap: maskeliCevap(cevap, q.gizlilik_sinifi) };
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// GERİBİLDİRİM VE DOĞRULAMA
+// ═══════════════════════════════════════════════════════════════════════════
+
+/** POST /api/geribildirim — Onay/red işareti (verified olsun olmasın her cevaba, PRD §4.4) */
+export async function postGeribildirim({ hedef_tip, hedef_id, deger } = {}) {
+  if (!['cevap', 'kb_kaydi'].includes(hedef_tip)) throw new Error(`Geçersiz hedef_tip: ${hedef_tip}`);
+  if (!['onay', 'red'].includes(deger)) throw new Error(`Geçersiz deger: ${deger}`);
+  await gecikme(130);
+  const s = store();
+  const kullanici = await getMevcutKullanici();
+
+  // Aynı kullanıcının aynı hedefe önceki işaretini günceller
+  const mevcut = s.geribildirimler.find(g =>
+    g.hedef_tip === hedef_tip && g.hedef_id === hedef_id && g.kullanici_id === kullanici.id
+  );
+  if (mevcut) {
+    mevcut.deger = deger;
+    mevcut.tarih = simdi();
+    yaz();
+    return mevcut;
+  }
+  const g = { id: yeniId('g'), hedef_tip, hedef_id, kullanici_id: kullanici.id, deger, tarih: simdi() };
+  s.geribildirimler.push(g);
+  yaz();
+  log(`Geribildirim: ${hedef_tip}/${hedef_id} → ${deger}`);
+  return g;
+}
+
+/**
+ * 13 §2.2 — İKİNCİ TUR EK FONKSİYON (onaylandı, bkz. NOTLAR.md V24)
+ * Sözleşmede `postGeribildirim` (yazma) var ama okuma yok; Bilgi Bankası ekranında
+ * bir kaydın onay/red sayısını ve kullanıcının kendi işaretini göstermek için gerekti.
+ * Backend'de karşılığı: GET /api/geribildirim?hedef_tip=&hedef_id=
+ */
+/** GET — bir hedefin geribildirim özeti (onay/red sayısı + mevcut kullanıcının işareti) */
+export async function getGeribildirimOzeti({ hedef_tip, hedef_id } = {}) {
+  await gecikme(30);
+  const s = store();
+  const kullanici = await getMevcutKullanici();
+  const liste = s.geribildirimler.filter(g => g.hedef_tip === hedef_tip && g.hedef_id === hedef_id);
+  return {
+    onay: liste.filter(g => g.deger === 'onay').length,
+    red: liste.filter(g => g.deger === 'red').length,
+    benim: liste.find(g => g.kullanici_id === kullanici.id)?.deger || null
+  };
+}
+
+/**
+ * POST /api/cevaplar/:id/dogrula — 13 §2.1
+ * FR-7: Bilgi Uzmanı'nın AI/Derin Araştırma cevabını verified'a yükseltmesi.
+ * Bilinçli olarak postGeribildirim()'den ayrı — gizli yan etkili endpoint olmasın.
+ */
+export async function dogrulaCevap(cevap_id) {
+  await gecikme(150);
+  const s = store();
+  const c = s.cevaplar.find(x => x.id === cevap_id);
+  if (!c) throw new Error(`Cevap bulunamadı: ${cevap_id}`);
+  const kullanici = await getMevcutKullanici();
+  if (kullanici.rol !== 'bilgi_uzmani') {
+    throw new Error('Doğrulama yetkisi yalnızca Bilgi Uzmanı Havuzu\'na aittir (RACI: Verified statüsü verme).');
+  }
+  c.verified = true;
+  c.verified_by = kullanici.id;
+  c.dogrulama_tarihi = simdi();
+  yaz();
+  log(`Cevap verified'a yükseltildi: ${cevap_id} ← ${kullanici.ad}`);
+  return c;
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// KB KAYITLARI VE ONAY KADEMESİ
+// ═══════════════════════════════════════════════════════════════════════════
+
+/** GET /api/kb-kayitlari — 13 §2.1 (Bilgi Bankası ekranı) */
+export async function getKBKayitlari({ durum, tag_id, arama, sirket_id } = {}) {
+  await gecikme();
+  const s = store();
+  const q = trLower(arama || '');
+  return s.kbKayitlari
+    .filter(k =>
+      (!durum || k.durum === durum) &&
+      (!tag_id || (k.tag_id || []).includes(tag_id)) &&
+      (!sirket_id || k.sirket_id === sirket_id) &&
+      (!q || trLower(`${k.baslik} ${k.icerik}`).includes(q))
+    )
+    .map(k => ({
+      ...maskeliKB(k),
+      etiketler: (k.tag_id || []).map(t => s.etiketler.find(e => e.id === t)).filter(Boolean),
+      sirket: s.sirketler.find(c => c.id === k.sirket_id) || null,
+      onaylayan: s.kullanicilar.find(u => u.id === k.onaylayan_id) || null,
+      flag_sayisi: s.flaglar.filter(f => f.hedef_tip === 'kb_kaydi' && f.hedef_id === k.id && f.durum !== 'kapandi').length
+    }))
+    .sort((a, b) => String(b.onay_tarihi || '').localeCompare(String(a.onay_tarihi || '')));
+}
+
+/** GET /api/kb-kayitlari/:id — 13 §2.1 */
+export async function getKBKaydi(id) {
+  await gecikme(60);
+  const s = store();
+  const k = s.kbKayitlari.find(x => x.id === id);
+  if (!k) return null;
+  return {
+    ...maskeliKB(k),
+    etiketler: (k.tag_id || []).map(t => s.etiketler.find(e => e.id === t)).filter(Boolean),
+    sirket: s.sirketler.find(c => c.id === k.sirket_id) || null,
+    onaylayan: s.kullanicilar.find(u => u.id === k.onaylayan_id) || null,
+    kaynak_mevzuat: s.mevzuatIcerik.find(mi => mi.id === k.kaynak_mevzuat_id) || null,
+    kaynak_soru: k.kaynak_soru_id ? maskeliSoru(s.sorular.find(q => q.id === k.kaynak_soru_id)) : null,
+    surum_gecmisi: k.surum_gecmisi || []   // 05 §6 versiyonlama
+  };
+}
+
+/** GET /api/kb-kayitlari?durum=onay_bekliyor — KB onay kuyruğu */
+export async function getOnayKuyrugu() {
+  await gecikme();
+  const s = store();
+  return s.kbKayitlari
+    .filter(k => k.durum === 'onay_bekliyor')
+    .map(k => ({
+      ...maskeliKB(k),
+      etiketler: (k.tag_id || []).map(t => s.etiketler.find(e => e.id === t)).filter(Boolean),
+      sirket: s.sirketler.find(c => c.id === k.sirket_id) || null,
+      kaynak_soru: k.kaynak_soru_id ? maskeliSoru(s.sorular.find(q => q.id === k.kaynak_soru_id)) : null,
+      kaynak_mevzuat: s.mevzuatIcerik.find(mi => mi.id === k.kaynak_mevzuat_id) || null,
+      // 05 §2: kaynak türü onay ihtiyacını değiştirmez — ama görünür olmalı
+      kaynak_turu: k.kaynak_mevzuat_id ? 'mevzuat_taramasi' : (k.kaynak_soru_id ? 'kullanici_sorusu' : 'uzman_girdisi')
+    }));
+}
+
+/**
+ * POST /api/kb-kayitlari — 13 §2.1
+ * Çözülen sorunun KB'ye öneri olarak gönderilmesi (PRD §4.2).
+ * 04-KVKK FR-KVKK-4: PII içeren içerik KB'ye maskelenmiş olarak yazılır.
+ */
+export async function postKBOnerisi({ soru_id = null, baslik, icerik, tag_id = [], sirket_id = null, gizlilik_sinifi = 'genel' } = {}) {
+  if (!baslik || !baslik.trim()) throw new Error('KB kaydı başlığı boş olamaz.');
+  if (!icerik || !icerik.trim()) throw new Error('KB kaydı içeriği boş olamaz.');
+  await gecikme(200);
+  const s = store();
+
+  const kayit = {
+    id: yeniId('kb'),
+    // FR-KVKK-4: kalıcı kayda maskelenmiş hâl yazılır
+    baslik: maskeleMetin(baslik.trim(), gizlilik_sinifi),
+    icerik: maskeleMetin(icerik.trim(), gizlilik_sinifi),
+    kaynak_soru_id: soru_id,
+    kaynak_mevzuat_id: null,
+    sirket_id,
+    tag_id: Array.isArray(tag_id) ? tag_id : [],
+    durum: 'onay_bekliyor',      // PRD §4.8: Öneri → Onay bekliyor
+    verified: false,
+    onaylayan_id: null,
+    onay_tarihi: null,
+    gizlilik_sinifi,
+    olusturma_tarihi: simdi()
+  };
+  s.kbKayitlari.push(kayit);
+  if (soru_id) {
+    const q = s.sorular.find(x => x.id === soru_id);
+    if (q) q.kb_onerisi_id = kayit.id;
+  }
+  yaz();
+  log(`KB önerisi oluşturuldu: ${kayit.id} (onay bekliyor)`);
+  return kayit;
+}
+
+/** POST /api/kb-kayitlari/:id/onayla — Onay kademesi */
+export async function onaylaKBKaydi(id) {
+  await gecikme(180);
+  const s = store();
+  const k = s.kbKayitlari.find(x => x.id === id);
+  if (!k) throw new Error(`KB kaydı bulunamadı: ${id}`);
+  const kullanici = await getMevcutKullanici();
+  if (kullanici.rol !== 'bilgi_uzmani') {
+    throw new Error('KB onayı yalnızca Bilgi Uzmanı Havuzu tarafından verilebilir (RACI).');
+  }
+  k.durum = 'yayinda';
+  k.verified = true;
+  k.onaylayan_id = kullanici.id;
+  k.onay_tarihi = simdi().slice(0, 10);
+  yaz();
+  log(`KB kaydı yayına alındı: ${id} ← ${kullanici.ad}`);
+  return k;
+}
+
+/** POST /api/kb-kayitlari/:id/reddet */
+export async function reddetKBKaydi(id, { gerekce = '' } = {}) {
+  await gecikme(180);
+  const s = store();
+  const k = s.kbKayitlari.find(x => x.id === id);
+  if (!k) throw new Error(`KB kaydı bulunamadı: ${id}`);
+  const kullanici = await getMevcutKullanici();
+  if (kullanici.rol !== 'bilgi_uzmani') {
+    throw new Error('KB reddi yalnızca Bilgi Uzmanı Havuzu tarafından verilebilir (RACI).');
+  }
+  k.durum = 'reddedildi';       // 05 §3: reddedilen içerik KB'ye girmez
+  k.verified = false;
+  k.onaylayan_id = kullanici.id;
+  k.onay_tarihi = simdi().slice(0, 10);
+  k.red_gerekcesi = gerekce;    // 05 §3: gerekirse gerekçe kaydedilir
+  yaz();
+  log(`KB kaydı reddedildi: ${id} — ${gerekce || 'gerekçe yok'}`);
+  return k;
+}
+
+/**
+ * 13 §2.2 — İKİNCİ TUR EK FONKSİYON (onaylandı, bkz. NOTLAR.md V24)
+ * PRD §4.6 adım 3 ("Bilgi Uzmanı bilgiyi inceler, GÜNCELLER") ve 05 §6 (sürüm geçmişi)
+ * bu işlemi zorunlu kılıyor ama sözleşmede karşılığı yok — flag akışı onsuz kapanmıyor.
+ * Backend'de karşılığı: PATCH /api/kb-kayitlari/:id
+ */
+/** KB kaydı içerik güncelleme — 05 §6 versiyonlama (flag akışı kullanır) */
+export async function guncelleKBKaydi(id, { baslik, icerik } = {}) {
+  await gecikme(180);
+  const s = store();
+  const k = s.kbKayitlari.find(x => x.id === id);
+  if (!k) throw new Error(`KB kaydı bulunamadı: ${id}`);
+  const kullanici = await getMevcutKullanici();
+  if (kullanici.rol !== 'bilgi_uzmani') {
+    throw new Error('KB güncellemesi yalnızca Bilgi Uzmanı Havuzu tarafından yapılabilir (RACI).');
+  }
+  // 05 §6: önceki sürüm saklanır, kim ne zaman değiştirdi izlenebilir
+  k.surum_gecmisi = k.surum_gecmisi || [];
+  k.surum_gecmisi.push({
+    baslik: k.baslik, icerik: k.icerik,
+    degistiren_id: kullanici.id, tarih: simdi()
+  });
+  if (baslik) k.baslik = maskeleMetin(baslik.trim(), k.gizlilik_sinifi);
+  if (icerik) k.icerik = maskeleMetin(icerik.trim(), k.gizlilik_sinifi);
+  k.guncelleme_tarihi = simdi();
+  yaz();
+  log(`KB kaydı güncellendi: ${id} (sürüm ${k.surum_gecmisi.length + 1})`);
+  return k;
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// FLAG / RAPOR
+// ═══════════════════════════════════════════════════════════════════════════
+
+/** POST /api/flag — Flag/rapor oluştur */
+export async function postFlag({ hedef_tip, hedef_id, gerekce } = {}) {
+  if (!['soru', 'cevap', 'kb_kaydi'].includes(hedef_tip)) throw new Error(`Geçersiz hedef_tip: ${hedef_tip}`);
+  if (!gerekce || !gerekce.trim()) throw new Error('Flag gerekçesi zorunludur.');
+  await gecikme(180);
+  const s = store();
+  const kullanici = await getMevcutKullanici();
+  const f = {
+    id: yeniId('f'),
+    hedef_tip, hedef_id,
+    bildiren_id: kullanici.id,
+    gerekce: gerekce.trim(),
+    durum: 'acik',              // PRD §4.8: Açık → İnceleniyor → Güncellendi/Kapandı
+    guncelleyen_id: null,
+    tarih: simdi(),
+    // 05 §5: PII gerekçeli flag'ler öncelikli
+    oncelikli: /pii|maskele|kişisel veri|tckn|kimlik no/i.test(gerekce)
+  };
+  s.flaglar.push(f);
+  yaz();
+  log(`Flag oluşturuldu: ${f.id} → ${hedef_tip}/${hedef_id}${f.oncelikli ? ' [ÖNCELİKLİ]' : ''}`);
+  return f;
+}
+
+/** GET /api/flag — Flag inceleme listesi (Bilgi Uzmanı) */
+export async function getFlagListesi({ durum } = {}) {
+  await gecikme();
+  const s = store();
+  return s.flaglar
+    .filter(f => !durum || f.durum === durum)
+    .map(f => {
+      let hedef = null, hedef_baslik = '(bulunamadı)';
+      if (f.hedef_tip === 'kb_kaydi') {
+        const k = s.kbKayitlari.find(x => x.id === f.hedef_id);
+        if (k) { hedef = maskeliKB(k); hedef_baslik = hedef.baslik; }
+      } else if (f.hedef_tip === 'cevap') {
+        const c = s.cevaplar.find(x => x.id === f.hedef_id);
+        if (c) {
+          const q = s.sorular.find(x => x.id === c.soru_id);
+          hedef = maskeliCevap(c, q?.gizlilik_sinifi);
+          hedef.soru = q ? maskeliSoru(q) : null;
+          hedef_baslik = hedef.soru?.metin || 'Cevap';
+        }
+      } else if (f.hedef_tip === 'soru') {
+        const q = s.sorular.find(x => x.id === f.hedef_id);
+        if (q) { hedef = maskeliSoru(q); hedef_baslik = hedef.metin; }
+      }
+      return {
+        ...f,
+        hedef, hedef_baslik,
+        bildiren: s.kullanicilar.find(u => u.id === f.bildiren_id) || null,
+        guncelleyen: s.kullanicilar.find(u => u.id === f.guncelleyen_id) || null
+      };
+    })
+    // 05 §5: öncelikli flag'ler üstte, sonra en yeni
+    .sort((a, b) => (b.oncelikli === true) - (a.oncelikli === true) || String(b.tarih).localeCompare(String(a.tarih)));
+}
+
+/** POST /api/flag/:id/guncelle — Flag'i kapat/güncelle */
+export async function guncelleFlag(id, { durum, aciklama = '' } = {}) {
+  const gecerli = ['acik', 'inceleniyor', 'guncellendi', 'kapandi'];
+  if (!gecerli.includes(durum)) throw new Error(`Geçersiz flag durumu: ${durum}`);
+  await gecikme(160);
+  const s = store();
+  const f = s.flaglar.find(x => x.id === id);
+  if (!f) throw new Error(`Flag bulunamadı: ${id}`);
+  const kullanici = await getMevcutKullanici();
+  if (kullanici.rol !== 'bilgi_uzmani') {
+    throw new Error('Flag inceleme/güncelleme yalnızca Bilgi Uzmanı Havuzu yetkisindedir (RACI).');
+  }
+  f.durum = durum;
+  f.guncelleyen_id = kullanici.id;
+  f.aciklama = aciklama;
+  f.guncelleme_tarihi = simdi();
+  yaz();
+  log(`Flag güncellendi: ${id} → ${durum}`);
+  return f;
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// ŞİRKETLER
+// ═══════════════════════════════════════════════════════════════════════════
+
+/** GET /api/sirketler — 13 §2.1 (dropdown ve Şirketler ekranı) */
+export async function getSirketler({ durum } = {}) {
+  await gecikme(80);
+  const s = store();
+  return s.sirketler
+    .filter(c => !durum || c.durum === durum)
+    .map(c => ({
+      ...c,
+      mt: s.kullanicilar.find(u => u.id === c.mt_id) || null,
+      ogy: s.kullanicilar.find(u => u.id === c.ogy_id) || null,
+      soru_sayisi: s.sorular.filter(q => q.sirket_id === c.id).length,
+      know_how_sayisi: s.knowHowNotlari.filter(n => n.sirket_id === c.id).length
+    }))
+    .sort((a, b) => a.ad.localeCompare(b.ad, 'tr'));
+}
+
+/**
+ * GET /api/sirketler/:id — Soru+cevap+etiket+know-how birleşik görünüm
+ * FR-10 / 03 §8: kim sorduğuna göre FİLTRELENMEZ. 07 §3: kronolojik akış.
+ */
+export async function getSirketSayfasi(sirket_id) {
+  await gecikme(140);
+  const s = store();
+  const sirket = s.sirketler.find(c => c.id === sirket_id);
+  if (!sirket) return null;
+
+  const akis = [];
+
+  for (const q of s.sorular.filter(x => x.sirket_id === sirket_id)) {
+    akis.push({
+      tip: 'soru',
+      id: q.id,
+      tarih: q.created_at,
+      soru: maskeliSoru(q),
+      soran: s.kullanicilar.find(u => u.id === q.soran_id) || null,
+      etiketler: (q.tag_id || []).map(t => s.etiketler.find(e => e.id === t)).filter(Boolean),
+      cevaplar: s.cevaplar.filter(c => c.soru_id === q.id).map(c => ({
+        ...maskeliCevap(c, q.gizlilik_sinifi),
+        cevaplayan: s.kullanicilar.find(u => u.id === c.cevaplayan_id) || null
+      }))
+    });
+  }
+  for (const n of s.knowHowNotlari.filter(x => x.sirket_id === sirket_id)) {
+    akis.push({
+      tip: 'know_how',
+      id: n.id,
+      tarih: n.tarih || '2026-08-01',
+      not: n,
+      yazan: s.kullanicilar.find(u => u.id === n.yazan_id) || null
+    });
+  }
+  for (const k of s.kbKayitlari.filter(x => x.sirket_id === sirket_id && x.durum === 'yayinda')) {
+    akis.push({
+      tip: 'kb_kaydi',
+      id: k.id,
+      tarih: k.onay_tarihi,
+      kayit: maskeliKB(k),
+      etiketler: (k.tag_id || []).map(t => s.etiketler.find(e => e.id === t)).filter(Boolean)
+    });
+  }
+
+  akis.sort((a, b) => zaman(b.tarih) - zaman(a.tarih)); // en yeni üstte
+
+  const tumEtiketler = new Map();
+  for (const q of s.sorular.filter(x => x.sirket_id === sirket_id)) {
+    for (const t of (q.tag_id || [])) {
+      const e = s.etiketler.find(x => x.id === t);
+      if (e) tumEtiketler.set(e.id, e);
+    }
+  }
+
+  return {
+    sirket: {
+      ...sirket,
+      mt: s.kullanicilar.find(u => u.id === sirket.mt_id) || null,
+      ogy: s.kullanicilar.find(u => u.id === sirket.ogy_id) || null
+    },
+    akis,
+    etiketler: [...tumEtiketler.values()],
+    ozet: {
+      soru: s.sorular.filter(x => x.sirket_id === sirket_id).length,
+      cozuldu: s.sorular.filter(x => x.sirket_id === sirket_id && x.durum === 'cozuldu').length,
+      know_how: s.knowHowNotlari.filter(x => x.sirket_id === sirket_id).length,
+      kb: s.kbKayitlari.filter(x => x.sirket_id === sirket_id && x.durum === 'yayinda').length
+    }
+  };
+}
+
+/** POST /api/sirketler/:id/know-how — Know-how notu ekle */
+export async function postKnowHow(sirket_id, { metin } = {}) {
+  if (!metin || !metin.trim()) throw new Error('Know-how notu boş olamaz.');
+  await gecikme(180);
+  const s = store();
+  if (!s.sirketler.some(c => c.id === sirket_id)) throw new Error(`Şirket bulunamadı: ${sirket_id}`);
+  const kullanici = await getMevcutKullanici();
+  const n = {
+    id: yeniId('kh'),
+    sirket_id,
+    metin: metin.trim(),
+    yazan_id: kullanici.id,
+    durum: 'yayinda',
+    tarih: simdi()
+  };
+  s.knowHowNotlari.push(n);
+  yaz();
+  log(`Know-how notu eklendi: ${n.id} → ${sirket_id}`);
+  return n;
+}
+
+/**
+ * 13 §2.2 — İKİNCİ TUR EK FONKSİYON (onaylandı, bkz. NOTLAR.md V24)
+ * Sözleşmede `postKnowHow` (yazma) ve `getSirketSayfasi` (tek şirket) var; tüm
+ * şirketleri kapsayan çapraz liste yok. Ç2 ile onaylanan know-how.html ekranı için gerekti.
+ * Backend'de karşılığı: GET /api/know-how?sirket_id=&durum=
+ */
+/** Know-how notlarının çapraz listesi — Know-how Notları ekranı (Ç2) */
+export async function getKnowHowNotlari({ sirket_id, durum } = {}) {
+  await gecikme();
+  const s = store();
+  return s.knowHowNotlari
+    .filter(n => (!sirket_id || n.sirket_id === sirket_id) && (!durum || n.durum === durum))
+    .map(n => ({
+      ...n,
+      sirket: s.sirketler.find(c => c.id === n.sirket_id) || null,
+      yazan: s.kullanicilar.find(u => u.id === n.yazan_id) || null
+    }))
+    .sort((a, b) => String(b.tarih || '').localeCompare(String(a.tarih || '')));
+}
+
+/** POST /api/sirketler/birlestir — 13 §2.1 (yalnızca Admin arayüzünde görünür) */
+export async function birlestirSirket({ kaynak_id, hedef_id } = {}) {
+  await gecikme(260);
+  const s = store();
+  const kullanici = await getMevcutKullanici();
+  if (kullanici.rol !== 'admin') {
+    throw new Error('Şirket birleştirme yalnızca Admin yetkisindedir (RACI: Şirket kaydı yönetimi/birleştirme).');
+  }
+  if (kaynak_id === hedef_id) throw new Error('Kaynak ve hedef şirket aynı olamaz.');
+  const kaynak = s.sirketler.find(c => c.id === kaynak_id);
+  const hedef = s.sirketler.find(c => c.id === hedef_id);
+  if (!kaynak) throw new Error(`Kaynak şirket bulunamadı: ${kaynak_id}`);
+  if (!hedef) throw new Error(`Hedef şirket bulunamadı: ${hedef_id}`);
+
+  let tasinan = 0;
+  for (const q of s.sorular) if (q.sirket_id === kaynak_id) { q.sirket_id = hedef_id; tasinan++; }
+  for (const n of s.knowHowNotlari) if (n.sirket_id === kaynak_id) { n.sirket_id = hedef_id; tasinan++; }
+  for (const k of s.kbKayitlari) if (k.sirket_id === kaynak_id) { k.sirket_id = hedef_id; tasinan++; }
+  s.sirketler = s.sirketler.filter(c => c.id !== kaynak_id);
+  yaz();
+  log(`Şirket birleştirildi: ${kaynak.ad} → ${hedef.ad} (${tasinan} kayıt taşındı)`);
+  return { hedef, tasinan_kayit: tasinan, silinen: kaynak.ad };
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// ETİKETLER VE TAGGING MOTORU
+// ═══════════════════════════════════════════════════════════════════════════
+
+/** GET /api/etiketler — Tag listesi */
+export async function getEtiketler({ durum, kategori } = {}) {
+  await gecikme(60);
+  const s = store();
+  return s.etiketler
+    .filter(e => (!durum || e.durum === durum) && (!kategori || e.kategori === kategori))
+    .map(e => ({
+      ...e,
+      kullanim: s.sorular.filter(q => (q.tag_id || []).includes(e.id)).length +
+                s.kbKayitlari.filter(k => (k.tag_id || []).includes(e.id)).length
+    }))
+    .sort((a, b) => a.ad.localeCompare(b.ad, 'tr'));
+}
+
+/** POST /api/etiketler — Tag ekleme (Admin) */
+export async function postEtiket({ ad, kategori = 'mevzuat' } = {}) {
+  if (!ad || !ad.trim()) throw new Error('Etiket adı boş olamaz.');
+  await gecikme(150);
+  const s = store();
+  const kullanici = await getMevcutKullanici();
+  if (!['admin', 'bilgi_uzmani'].includes(kullanici.rol)) {
+    throw new Error('Tag taksonomisi yönetimi Bilgi Uzmanı Havuzu ve Admin yetkisindedir (RACI).');
+  }
+  const normal = ad.trim().toLocaleLowerCase('tr-TR').replace(/\s+/g, '-');
+  if (s.etiketler.some(e => e.ad === normal)) throw new Error(`Bu etiket zaten var: ${normal}`);
+  const e = { id: yeniId('t'), ad: normal, kategori, durum: 'aktif' };
+  s.etiketler.push(e);
+  yaz();
+  log(`Etiket eklendi: ${normal} (${kategori})`);
+  return e;
+}
+
+/** PATCH /api/etiketler/:id — Tag güncelleme (Admin) */
+export async function guncelleEtiket(id, { ad, kategori, durum } = {}) {
+  await gecikme(150);
+  const s = store();
+  const kullanici = await getMevcutKullanici();
+  if (!['admin', 'bilgi_uzmani'].includes(kullanici.rol)) {
+    throw new Error('Tag taksonomisi yönetimi Bilgi Uzmanı Havuzu ve Admin yetkisindedir (RACI).');
+  }
+  const e = s.etiketler.find(x => x.id === id);
+  if (!e) throw new Error(`Etiket bulunamadı: ${id}`);
+  if (ad) e.ad = ad.trim().toLocaleLowerCase('tr-TR').replace(/\s+/g, '-');
+  if (kategori) e.kategori = kategori;
+  if (durum) e.durum = durum;
+  yaz();
+  log(`Etiket güncellendi: ${e.ad} → ${e.durum}`);
+  return e;
+}
+
+/**
+ * POST /api/etiketler/oner — 13 §2.1
+ * Tagging motoru — 03 §4: anahtar kelime sözlüğü tabanlı eşleştirme.
+ * Motor bilinçli olarak servis katmanında (UI'da değil) ve tek fonksiyona
+ * kapsüllenmiş; hedef mimaride gövdesi embedding tabanlı benzerlikle
+ * değiştirilecek, imza ve dönen şekil aynı kalacak.
+ */
+export async function oneriEtiketler({ metin } = {}) {
+  await gecikme(160);
+  const s = store();
+  if (!metin || !metin.trim()) return [];
+  const m = trLower(metin);
+
+  const skorlar = [];
+  for (const [tagId, kelimeler] of Object.entries(seed.mockTagSozlugu)) {
+    const etiket = s.etiketler.find(e => e.id === tagId && e.durum === 'aktif');
+    if (!etiket) continue;
+    let skor = 0;
+    for (const k of kelimeler) if (m.includes(trLower(k))) skor += 1;
+    if (skor > 0) skorlar.push({ ...etiket, skor });
+  }
+  return skorlar.sort((a, b) => b.skor - a.skor).slice(0, 4);
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// KULLANICILAR VE ROLLER
+// ═══════════════════════════════════════════════════════════════════════════
+
+/** GET /api/kullanicilar — 13 §2.1 (FR-22) */
+export async function getKullanicilar({ rol, aktif } = {}) {
+  await gecikme(80);
+  const s = store();
+  return s.kullanicilar
+    .filter(u => (!rol || u.rol === rol) && (aktif === undefined || u.aktif === aktif))
+    .map(u => ({
+      ...u,
+      soru_sayisi: s.sorular.filter(q => q.soran_id === u.id).length,
+      cevap_sayisi: s.cevaplar.filter(c => c.cevaplayan_id === u.id).length,
+      mt_oldugu_sirketler: s.sirketler.filter(c => c.mt_id === u.id).map(c => c.ad)
+    }))
+    .sort((a, b) => a.ad.localeCompare(b.ad, 'tr'));
+}
+
+/** PATCH /api/kullanicilar/:id — 13 §2.1 (FR-22 rol ataması) */
+export async function guncelleKullanici(id, { rol, aktif, ekip } = {}) {
+  await gecikme(170);
+  const s = store();
+  const kullanici = await getMevcutKullanici();
+  if (kullanici.rol !== 'admin') {
+    throw new Error('Rol atama yalnızca Admin yetkisindedir (PRD §3).');
+  }
+  const u = s.kullanicilar.find(x => x.id === id);
+  if (!u) throw new Error(`Kullanıcı bulunamadı: ${id}`);
+  if (rol && !['operasyon', 'bilgi_uzmani', 'admin'].includes(rol)) throw new Error(`Geçersiz rol: ${rol}`);
+  if (rol) u.rol = rol;
+  if (ekip) u.ekip = ekip;
+  if (aktif !== undefined) u.aktif = aktif;
+  yaz();
+  log(`Kullanıcı güncellendi: ${u.ad} → ${u.rol}${u.aktif ? '' : ' (pasif)'}`);
+  return u;
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// BÜLTEN
+// ═══════════════════════════════════════════════════════════════════════════
+
+/**
+ * GET /api/bulten — Günlük Mevzuat Bülteni kayıtları
+ * 11 §2: MOCK — sabit kayıtlar, gerçek zamanlanmış tarama yok.
+ * PRD §4.7: Bülten onay kademesinden geçmez, doğrudan gösterilir.
+ * 03 §2 / 07 §3: her kayıt kapak görseliyle (kapak_gorseli_url) gösterilir.
+ */
+export async function getBulten({ tarih } = {}) {
+  await gecikme(110);
+  const s = store();
+  return s.bulten
+    .filter(b => !tarih || b.tarih === tarih)
+    .map(b => ({
+      ...b,
+      icerikler: (b.ilgili_mevzuat_icerik_id || [])
+        .map(id => s.mevzuatIcerik.find(mi => mi.id === id))
+        .filter(Boolean)
+        .map(mi => ({ ...mi, kaynak: s.mevzuatKaynaklar.find(k => k.id === mi.kaynak_id) || null }))
+    }))
+    .sort((a, b) => String(b.tarih).localeCompare(String(a.tarih))); // 07 §3: en yeni üstte
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// METRİKLER
+// ═══════════════════════════════════════════════════════════════════════════
+
+/**
+ * GET /api/metrikler — Metrik paneli (genel + Bilgi Uzmanı bazlı)
+ * 11 §2: MOCK — ama sabit uydurma sayı DEĞİL, mevcut veriden hesaplanır.
+ * FR-14: soru hacmi, çözüm oranı, eskalasyon oranı.
+ * FR-14b: Bilgi Uzmanı bazlı ortalama cevaplama süresi ve cevap sayısı.
+ */
+export async function getMetrikler() {
+  await gecikme(150);
+  const s = store();
+  const sorular = s.sorular;
+  const toplam = sorular.length;
+  const cozuldu = sorular.filter(q => q.durum === 'cozuldu').length;
+  const eskale = sorular.filter(q => q.durum === 'eskale_edildi').length;
+
+  // Kuzey Yıldızı (Vizyon §5): hiçbir insana ulaşmadan çözülen oran.
+  // = otomatik/derin araştırma cevabıyla çözülmüş, uzman cevabı olmayan sorular
+  const insansizCozuldu = sorular.filter(q => {
+    if (q.durum !== 'cozuldu') return false;
+    const cevaplar = s.cevaplar.filter(c => c.soru_id === q.id);
+    return cevaplar.length > 0 && !cevaplar.some(c => c.tip === 'uzman');
+  }).length;
+
+  // FR-14b — uzman bazlı istatistik
+  const uzmanlar = s.kullanicilar.filter(u => u.rol === 'bilgi_uzmani').map(u => {
+    const cevaplari = s.cevaplar.filter(c => c.cevaplayan_id === u.id && c.tip === 'uzman');
+    const sureler = [];
+    for (const c of cevaplari) {
+      const q = sorular.find(x => x.id === c.soru_id);
+      if (!q) continue;
+      const bas = zaman(q.eskalasyon_tarihi || q.created_at);
+      const bit = zaman(c.created_at);
+      if (bas && bit && bit > bas) sureler.push((bit - bas) / 36e5);
+    }
+    return {
+      id: u.id,
+      ad: u.ad,
+      cevap_sayisi: cevaplari.length,
+      ortalama_cevaplama_saati: sureler.length
+        ? Math.round((sureler.reduce((a, b) => a + b, 0) / sureler.length) * 10) / 10
+        : null,
+      onayladigi_kb: s.kbKayitlari.filter(k => k.onaylayan_id === u.id && k.durum === 'yayinda').length,
+      dogruladigi_cevap: s.cevaplar.filter(c => c.verified_by === u.id).length
+    };
+  });
+
+  // Flag kapanma süresi (05 §5)
+  const kapananFlaglar = s.flaglar.filter(f => ['guncellendi', 'kapandi'].includes(f.durum) && f.guncelleme_tarihi);
+  const flagSureleri = kapananFlaglar.map(f => (zaman(f.guncelleme_tarihi) - zaman(f.tarih)) / 36e5).filter(x => x > 0);
+
+  const oran = (a, b) => (b ? Math.round((a / b) * 1000) / 10 : 0);
+
+  return {
+    genel: {
+      soru_hacmi: toplam,
+      cozuldu, eskale,
+      acik: sorular.filter(q => ['acik', 'otomatik_cevaplandi'].includes(q.durum)).length,
+      cozum_orani: oran(cozuldu, toplam),
+      eskalasyon_orani: oran(eskale, toplam),
+      otomatik_cozum_orani: oran(insansizCozuldu, toplam)   // Kuzey Yıldızı
+    },
+    kb: {
+      yayinda: s.kbKayitlari.filter(k => k.durum === 'yayinda').length,
+      onay_bekliyor: s.kbKayitlari.filter(k => k.durum === 'onay_bekliyor').length,
+      reddedildi: s.kbKayitlari.filter(k => k.durum === 'reddedildi').length,
+      verified: s.kbKayitlari.filter(k => k.verified).length
+    },
+    flag: {
+      acik: s.flaglar.filter(f => f.durum === 'acik').length,
+      inceleniyor: s.flaglar.filter(f => f.durum === 'inceleniyor').length,
+      kapandi: kapananFlaglar.length,
+      ortalama_kapanma_saati: flagSureleri.length
+        ? Math.round((flagSureleri.reduce((a, b) => a + b, 0) / flagSureleri.length) * 10) / 10
+        : null
+    },
+    bulten: {
+      kayit_sayisi: s.bulten.length,
+      gun_sayisi: new Set(s.bulten.map(b => b.tarih)).size
+    },
+    uzmanlar,
+    etiket_dagilimi: s.etiketler
+      .map(e => ({
+        ad: e.ad,
+        sayi: sorular.filter(q => (q.tag_id || []).includes(e.id)).length +
+              s.kbKayitlari.filter(k => (k.tag_id || []).includes(e.id)).length
+      }))
+      .filter(x => x.sayi > 0)
+      .sort((a, b) => b.sayi - a.sayi)
+      .slice(0, 8),
+    // 11 §2 dürüstlük notu — panelde görünür şekilde gösterilir
+    _not: 'Sayılar prototip mock verisinden hesaplanmıştır; gerçek kullanım verisi değildir.'
+  };
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// MEVZUAT KAYNAKLARI (Ayarlar ekranı — salt okunur)
+// ═══════════════════════════════════════════════════════════════════════════
+
+/**
+ * 13 §2.2 — İKİNCİ TUR EK FONKSİYON (onaylandı, bkz. NOTLAR.md V24)
+ * Ayarlar ekranında (FR-23) mevzuat kaynak kataloğunu salt-okur göstermek için gerekti.
+ * Backend'de karşılığı: GET /api/mevzuat-kaynaklar
+ */
+export async function getMevzuatKaynaklar() {
+  await gecikme(60);
+  const s = store();
+  return s.mevzuatKaynaklar.slice().sort((a, b) => a.oncelik - b.oncelik || a.ad.localeCompare(b.ad, 'tr'));
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// SIDEBAR SAYAÇLARI
+// 13 §2.1 notu: ayrı getSayaclar() endpoint'i EKLENMEDİ — mevcut fonksiyonların
+// uzunluğundan türetilir. Gerçek backend'de tek endpoint'e indirilmelidir.
+// ═══════════════════════════════════════════════════════════════════════════
+
+export async function getSayaclar() {
+  const [havuz, onay, flaglar, bulten] = await Promise.all([
+    getHavuz(), getOnayKuyrugu(), getFlagListesi({ durum: 'acik' }), getBulten()
+  ]);
+  const bugun = bulten.length ? bulten[0].tarih : null;
+  return {
+    havuz: havuz.length,
+    dogrulama: onay.length,
+    raporlanan: flaglar.length,
+    bulten: bugun ? bulten.filter(b => b.tarih === bugun).length : 0
+  };
+}

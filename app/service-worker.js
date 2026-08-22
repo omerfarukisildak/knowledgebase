@@ -1,0 +1,60 @@
+// service-worker.js — Temel önbellekleme (12-build-plani Aşama 0/8)
+//
+// Strateji: app-shell için NETWORK-FIRST, çevrimdışıyken cache'e düşer.
+// Cache-first bilinçli olarak SEÇİLMEDİ — prototipte kod değişikliklerinin
+// görünmemesine yol açardı; "sessizce eski sürüm sunmak" da PRD §9'un
+// "sessizce kırılan akış kabul edilmez" ilkesine aykırıdır (bkz. NOTLAR.md V16).
+
+const CACHE = 'ds-kb-v1';
+
+const KABUK = [
+  'index.html', 'dasi.html', 'ana-sayfa.html', 'yeni-soru.html', 'sorular.html',
+  'havuz.html', 'dogrulama.html', 'raporlanan.html', 'bilgi-bankasi.html',
+  'etiketler.html', 'sirketler.html', 'sirket.html', 'know-how.html',
+  'bulten.html', 'kullanicilar.html', 'roller.html', 'ayarlar.html', 'metrikler.html',
+  'css/styles.css',
+  'js/config.js', 'js/log.js', 'js/ikonlar.js', 'js/ui.js',
+  'js/api-client.js', 'js/mock-data.js', 'js/app-shell.js', 'js/dasi.js',
+  'assets/fonts/figtree-latin.woff2', 'assets/fonts/figtree-latin-ext.woff2',
+  'assets/dasi/dasi-idle.png', 'assets/dasi/dasi-thinking.png',
+  'assets/dasi/dasi-answering.png', 'assets/dasi/dasi-welcome.png',
+  'assets/dasi/dasi-success.png', 'assets/dasi/dasi-not-found.png',
+  'assets/dasi/dasi-expert-help.png', 'assets/dasi/dasi-error.png',
+  'assets/dasi/dasi-listening.png',
+  'manifest.json'
+];
+
+self.addEventListener('install', e => {
+  e.waitUntil(
+    caches.open(CACHE)
+      // Tek bir dosya eksikse tüm kurulum çökmesin
+      .then(c => Promise.allSettled(KABUK.map(u => c.add(u))))
+      .then(() => self.skipWaiting())
+  );
+});
+
+self.addEventListener('activate', e => {
+  e.waitUntil(
+    caches.keys()
+      .then(adlar => Promise.all(adlar.filter(a => a !== CACHE).map(a => caches.delete(a))))
+      .then(() => self.clients.claim())
+  );
+});
+
+self.addEventListener('fetch', e => {
+  const istek = e.request;
+  if (istek.method !== 'GET') return;
+  if (new URL(istek.url).origin !== location.origin) return;
+
+  e.respondWith(
+    fetch(istek)
+      .then(yanit => {
+        if (yanit && yanit.ok) {
+          const kopya = yanit.clone();
+          caches.open(CACHE).then(c => c.put(istek, kopya)).catch(() => {});
+        }
+        return yanit;
+      })
+      .catch(() => caches.match(istek).then(m => m || caches.match('dasi.html')))
+  );
+});

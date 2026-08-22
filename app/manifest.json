@@ -1,0 +1,24 @@
+{
+  "name": "Datassist Bilgi Bankası",
+  "short_name": "DS Bilgi",
+  "description": "Datassist iç bilgi bankası — mevzuat ve operasyonel know-how'a tek kaynaktan, doğrulanmış erişim.",
+  "lang": "tr-TR",
+  "dir": "ltr",
+  "start_url": "dasi.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#f4f5f9",
+  "theme_color": "#001a3e",
+  "categories": ["business", "productivity"],
+  "icons": [
+    { "src": "assets/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "assets/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "assets/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Yeni soru sor", "url": "yeni-soru.html" },
+    { "name": "Bülten", "url": "bulten.html" },
+    { "name": "Eskalasyon havuzu", "url": "havuz.html" }
+  ]
+}
