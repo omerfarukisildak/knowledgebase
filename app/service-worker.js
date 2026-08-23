@@ -16,15 +16,15 @@ const KABUK = [
   'js/config.js', 'js/log.js', 'js/ikonlar.js', 'js/ui.js',
   'js/api-client.js', 'js/mock-data.js', 'js/app-shell.js', 'js/dasi.js',
   'assets/fonts/figtree-latin.woff2', 'assets/fonts/figtree-latin-ext.woff2',
-  'assets/dasi/dasi-idle.png', 'assets/dasi/dasi-thinking.png',
-  'assets/dasi/dasi-answering.png', 'assets/dasi/dasi-welcome.png',
-  'assets/dasi/dasi-success.png', 'assets/dasi/dasi-not-found.png',
-  'assets/dasi/dasi-expert-help.png', 'assets/dasi/dasi-error.png',
-  'assets/dasi/dasi-listening.png',
+  'assets/dakika-logo.png',
+  'assets/avatars/kullanici-avatar-sprite.png',
+  'assets/dasi/dasi-genel.png', 'assets/dasi/dasi-avatar.png',
+  'assets/dasi/dasi-error.png',
   // Dasi animasyonları. Henüz konmamış dosyalar allSettled sayesinde kurulumu
   // çökertmez; video eklendikçe bu listeye de bir satır düşülmeli.
   'assets/dasi/dasi-idle.mp4', 'assets/dasi/dasi-thinking.mp4',
-  'assets/dasi/dasi-answering.mp4',
+  'assets/dasi/dasi-answering.mp4', 'assets/dasi/dasi-expert-help.mp4',
+  'assets/dasi/dasi-success.mp4', 'assets/dasi/dasi-error.mp4',
   'manifest.json'
 ];
 

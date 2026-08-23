@@ -245,15 +245,16 @@ export const mockKBKayitlari = [
     onay_tarihi: "2026-08-01",
     gizlilik_sinifi: "sirkete_ozel"
   },
-  // GENİŞLETME (V7): onay kuyruğunun (Doğrulama Kuyruğu ekranı) ilk açılışta
-  // dolu gelmesi + 05 §2'nin "kaynak türü onay ihtiyacını değiştirmez" ilkesinin
-  // demo edilebilmesi için: biri kullanıcı sorusundan, ikisi scraper'dan türeyen.
+  // Onay kuyruğunun (Doğrulama Kuyruğu ekranı) ilk açılışta dolu gelmesi için:
+  // biri uzman girdisi, ikisi scraper (mevzuat taraması) kaynaklı.
+  // AI cevaplarından türeyen kayıt kuyruğa düşmez.
   {
     id: "kb12",
     baslik: "Doğum izni sonrası SGK eksik gün kodu nasıl seçilir?",
     icerik: "Doğum izni (analık hâli) nedeniyle çalışılmayan günlerde eksik gün gerekçesi olarak ilgili istirahat/analık kodu bildirilir. Kodun yanlış seçilmesi teşvik kaybına ve idari para cezasına yol açabileceği için, rapor tarihleriyle puantajın birebir örtüşmesi kontrol edilmelidir.",
-    kaynak_soru_id: "q1",
+    kaynak_soru_id: null,
     kaynak_mevzuat_id: null,
+    kaynak_turu: "uzman_girdisi",
     sirket_id: "s2",
     tag_id: ["t1", "t13"],
     durum: "onay_bekliyor",
@@ -335,7 +336,7 @@ export const mockSorular = [
   {
     id: "q3",
     metin: "Kıdem tazminatı hesabında yol ve yemek yardımı dikkate alınır mı?",
-    soran_id: "u1",
+    soran_id: "u3",
     sirket_id: null,
     tag_id: ["t10"],
     durum: "cozuldu",
@@ -345,7 +346,7 @@ export const mockSorular = [
   {
     id: "q4",
     metin: "Kaya Otomotiv'de vardiyalı çalışanın fazla mesai üst sınırı nasıl takip edilmeli?",
-    soran_id: "u1",
+    soran_id: "u4",
     sirket_id: "s3",
     tag_id: ["t3", "t9"],
     durum: "eskale_edildi",
@@ -355,7 +356,7 @@ export const mockSorular = [
   {
     id: "q5",
     metin: "Ahmet Yılmaz'ın maaş bordrosunda SGK tavanı aşımı görünüyor, nasıl düzeltilir?",
-    soran_id: "u2",
+    soran_id: "u5",
     sirket_id: "s1",
     tag_id: ["t7", "t14"],
     durum: "cozuldu",
@@ -375,7 +376,7 @@ export const mockSorular = [
   {
     id: "q7",
     metin: "Demir İnşaat için puantaj şablonu hangi formatta gönderiliyor?",
-    soran_id: "u6",
+    soran_id: "u7",
     sirket_id: "s5",
     tag_id: ["t9"],
     durum: "acik",
@@ -405,7 +406,7 @@ export const mockSorular = [
   {
     id: "q10",
     metin: "Güvenlik kamerası kayıtlarını ne kadar süre saklayabiliriz?",
-    soran_id: "u6",
+    soran_id: "u3",
     sirket_id: null,
     tag_id: ["t5"],
     durum: "cozuldu",

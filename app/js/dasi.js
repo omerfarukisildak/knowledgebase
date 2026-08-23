@@ -15,7 +15,7 @@
 // otomatik olarak statik görsele düşülür — state mantığı hiçbir hâlde bozulmaz.
 
 import { DASI_ASSETLERI } from './config.js';
-import { kacir } from './ui.js';
+import { $, kacir } from './ui.js';
 
 export const DURUMLAR = Object.keys(DASI_ASSETLERI);
 
@@ -110,6 +110,9 @@ function ayirmaliOynatici(cfg, durum, { bitince = null, hata = null, olcu = 256 
   const x = tuval.getContext('2d', { willReadFrequently: true });
 
   const v = document.createElement('video');
+  // Süresini dışarıdan okuyabilmek için tuvale iliştiriliyor (bkz. birTurBekle):
+  // akışlar "bir tur oynasın" diye beklerken sabit sayı yerine bunu kullanıyor.
+  tuval.dsVideo = v;
   v.src = cfg.video;
   v.loop = !!cfg.dongu;
   v.muted = true;
@@ -169,26 +172,36 @@ export function medyaYaz(el, cfg, durum, { bitince = null } = {}) {
     if (mevcut?.tagName === 'IMG') {
       mevcut.src = cfg.gorsel;
       mevcut.alt = `Dasi — ${durum}`;
-    } else {
-      el.replaceChildren(Object.assign(document.createElement('img'), {
-        src: cfg.gorsel, alt: `Dasi — ${durum}`
-      }));
+      return mevcut;
     }
-    return;
+    const img = Object.assign(document.createElement('img'), {
+      src: cfg.gorsel, alt: `Dasi — ${durum}`
+    });
+    el.replaceChildren(img);
+    return img;
   }
 
   // Aynı kaynak zaten oynuyorsa dokunma — yoksa idle→idle gibi çağrılarda
   // loop sürekli baştan başlar ve animasyon takılıyormuş gibi görünür.
-  if (mevcut && mevcut.dataset.kaynak === cfg.video) return;
+  if (mevcut && mevcut.dataset.kaynak === cfg.video) return mevcut;
+
+  // Tek seferlik animasyon bitince nötr görsele dönülür. Son video karesinde
+  // donup kalmak, Dasi'yi o ifadede kilitli bırakıyordu; sohbet ilerledikçe
+  // eski bir tepkinin ekranda kalması yanlış bir sinyal veriyor.
+  const bittiginde = () => {
+    bitince?.();
+    if (!cfg.dongu) medyaYaz(el, { ...cfg, video: null }, durum);
+  };
 
   // Zemini siyah kaydedilmiş videolar tuval üzerinden saydamlaştırılır.
   if (cfg.anahtar === 'siyah') {
-    el.replaceChildren(ayirmaliOynatici(cfg, durum, {
-      bitince,
+    const tuval = ayirmaliOynatici(cfg, durum, {
+      bitince: bittiginde,
       olcu: ayirmaOlcusu(el),
-      hata: () => medyaYaz(el, cfg, durum, { bitince })
-    }));
-    return;
+      hata: () => medyaYaz(el, { ...cfg, video: null }, durum, { bitince })
+    });
+    el.replaceChildren(tuval);
+    return tuval;
   }
 
   const v = document.createElement('video');
@@ -211,12 +224,34 @@ export function medyaYaz(el, cfg, durum, { bitince = null } = {}) {
 
   // Tek seferlik animasyon bittiğinde son kare ekranda kalır (loop=false varsayılanı).
   // cfg.sonra tanımlıysa devir teslim burada olur: ör. welcome intro → idle loop.
-  if (!cfg.dongu && bitince) v.addEventListener('ended', bitince, { once: true });
+  if (!cfg.dongu) v.addEventListener('ended', bittiginde, { once: true });
 
   el.replaceChildren(v);
   // autoplay özniteliği bazı tarayıcılarda tek başına yetmiyor. Reddedilirse
   // poster ekranda kalır, kırık bir şey görünmez — bu yüzden hata yutuluyor.
   v.play?.().catch(() => {});
+  return v;
+}
+
+/**
+ * Verilen medya düğümünün BİR TUR oynamasını bekler.
+ *
+ * Sabit süre yazmak kırılgandı: klipler yeniden üretildikçe uzuyor (expert-help
+ * 2,03 → 3,20 sn oldu) ve animasyon yarıda kesilip statik görsele dönüyordu.
+ * Süre artık videonun kendisinden okunuyor; video yoksa enAz kadar beklenir.
+ */
+export function birTurBekle(dugum, { enAz = 900 } = {}) {
+  const v = dugum?.dsVideo || (dugum?.tagName === 'VIDEO' ? dugum : null);
+  if (!v) return new Promise(cz => setTimeout(cz, enAz));
+  const hazir = v.readyState >= 1
+    ? Promise.resolve()
+    : new Promise(cz => {
+        v.addEventListener('loadedmetadata', cz, { once: true });
+        setTimeout(cz, 2500);          // metadata hiç gelmezse takılı kalma
+      });
+  // +150ms: son kare ekranda bir an dursun, geçiş ani olmasın.
+  return hazir.then(() => new Promise(cz =>
+    setTimeout(cz, Math.max(enAz, (v.duration || 0) * 1000 + 150))));
 }
 
 export class Dasi {
@@ -291,19 +326,74 @@ export class Dasi {
   gorsel(durum = this.durum) { return DASI_ASSETLERI[durum]?.gorsel || DASI_ASSETLERI.idle.gorsel; }
 }
 
-/** Sağ alt köşe Dasi düğmesi — 14 §3 "chatbot kapalıyken yalnızca kafa". */
-export function koseDasiEkle({ hedefYol = 'dasi.html', baslik = 'Dasi\'ye sor' } = {}) {
+/**
+ * Sağ alt köşe Dasi düğmesi — 14 §3 "chatbot kapalıyken yalnızca kafa".
+ *
+ * Sohbet ayrı bir kopya olarak burada yeniden kurulmaz. Dasi ekranının gömülü
+ * kipi çekmece içinde açılır; böylece mesajlaşma, durum makinesi ve videolar
+ * ana Dasi ekranıyla aynı kod yolunu kullanır.
+ */
+export function koseDasiEkle({ hedefYol = 'dasi.html?gomulu=1', baslik = 'Dasi\'ye sor' } = {}) {
   if (document.querySelector('.ds-dasi-kose')) return;
-  const btn = document.createElement('a');
+  const btn = document.createElement('button');
   btn.className = 'ds-dasi-kose ds-dasi';
-  btn.href = hedefYol;
+  btn.type = 'button';
   btn.title = baslik;
   btn.setAttribute('aria-label', baslik);
+  btn.setAttribute('aria-expanded', 'false');
+  btn.setAttribute('aria-controls', 'dasi-sohbet-paneli');
   btn.dataset.dasiState = 'idle';
+
+  const kabuk = document.createElement('div');
+  kabuk.className = 'ds-dasi-widget';
+  kabuk.id = 'dasi-sohbet-paneli';
+  kabuk.setAttribute('aria-hidden', 'true');
+  kabuk.innerHTML = `<button class="ds-dasi-widget-perde" type="button" tabindex="-1"
+      aria-label="Dasi sohbetini kapat"></button>
+    <section class="ds-dasi-widget-panel" role="dialog" aria-modal="true" aria-label="Dasi sohbeti">
+      <header class="ds-dasi-widget-ust">
+        <span><strong>Dasi</strong><small>Bilgi asistanı</small></span>
+        <button class="ds-dasi-widget-kapat" type="button" aria-label="Sohbeti kapat">×</button>
+      </header>
+      <div class="ds-dasi-widget-icerik" data-dasi-widget-icerik></div>
+    </section>`;
+
   // Önce DOM'a eklenir, sonra medya basılır: ayirmaOlcusu düğümün gerçek
   // boyutunu okuyor, eklenmeden çağrılırsa clientWidth 0 gelip gereksiz
   // yüksek çözünürlükte işleme yapılıyor.
+  document.body.appendChild(kabuk);
   document.body.appendChild(btn);
   medyaYaz(btn, DASI_ASSETLERI.idle, 'idle');
+
+  let iframe = null;
+  const ac = () => {
+    if (!iframe) {
+      iframe = document.createElement('iframe');
+      iframe.className = 'ds-dasi-widget-frame';
+      iframe.src = hedefYol;
+      iframe.title = 'Dasi sohbeti';
+      iframe.setAttribute('allow', 'autoplay');
+      $('[data-dasi-widget-icerik]', kabuk)?.appendChild(iframe);
+    }
+    kabuk.classList.add('acik');
+    kabuk.setAttribute('aria-hidden', 'false');
+    btn.setAttribute('aria-expanded', 'true');
+    document.body.classList.add('ds-dasi-widget-acik');
+    kabuk.querySelector('.ds-dasi-widget-kapat')?.focus();
+  };
+  const kapat = () => {
+    kabuk.classList.remove('acik');
+    kabuk.setAttribute('aria-hidden', 'true');
+    btn.setAttribute('aria-expanded', 'false');
+    document.body.classList.remove('ds-dasi-widget-acik');
+    btn.focus();
+  };
+
+  btn.addEventListener('click', () => kabuk.classList.contains('acik') ? kapat() : ac());
+  kabuk.querySelector('.ds-dasi-widget-kapat')?.addEventListener('click', kapat);
+  kabuk.querySelector('.ds-dasi-widget-perde')?.addEventListener('click', kapat);
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && kabuk.classList.contains('acik')) kapat();
+  });
   return btn;
 }

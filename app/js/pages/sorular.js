@@ -6,15 +6,14 @@
 
 import { iskeletKur, sayaclariYenile, pwaKur, mevcutKullanici } from '../app-shell.js';
 import {
-  getSorular, getSoru, getEtiketler, getSirketler, degerlendirCevap,
-  postDerinArastirma, postGeribildirim, postFlag, dogrulaCevap, postKBOnerisi
+  getSorular, getSoru, getEtiketler, getSirketler, postGeribildirim, postFlag
 } from '../api-client.js';
 import { DURUM_ETIKETLERI } from '../config.js';
 import { ikon } from '../ikonlar.js';
 import {
-  $, $$, html, kacir, kisalt, rozet, verifiedRozet, gizlilikRozet, maskeliNot,
-  etiketler as etiketlerHTML, tarihSaat, gecenSure, toast, guvenli, butonlaCalis,
-  metinSor, modal, bosDurum, yukleniyor, artimliListe, param, bilgiKutu
+  $, html, kacir, kisalt, rozet, gizlilikRozet, maskeliNot,
+  tarihSaat, gecenSure, toast, guvenli, butonlaCalis,
+  metinSor, modal, bosDurum, yukleniyor, param, bilgiKutu
 } from '../ui.js';
 import { koseDasiEkle } from '../dasi.js';
 
@@ -22,24 +21,98 @@ let tumSorular = [];
 let etiketHavuzu = [];
 let sirketHavuzu = [];
 let kullanicilarHaritasi = {};
+let hamSorular = [];
 
 const filtre = { arama: '', durum: '', sirket_id: '', tag_id: '', sadeceBenim: false };
+let filtrelenmisSorular = [];
+const SAYFA_BOYUTU = 10;
+let aktifSayfa = 1;
+
+function kullaniciAvatarHTML(kullanici, ekSinif = '') {
+  const id = kullanici?.id || 'u1';
+  const ad = kullanici?.ad || 'Kullanıcı';
+  return `<span class="ds-kullanici-foto ${ekSinif}" data-avatar="${kacir(id)}"
+    role="img" aria-label="${kacir(ad)} profil fotoğrafı"></span>`;
+}
+
+function kullaniciUnvani(kullanici) {
+  return ({
+    operasyon: 'Müşteri Temsilcisi',
+    bilgi_uzmani: 'Bilgi Uzmanı',
+    admin: 'Yönetici'
+  })[kullanici?.rol] || 'Müşteri Temsilcisi';
+}
+
+function soruEtiketleriHTML(liste) {
+  if (!liste?.length) return '';
+  return `<div class="ds-etiketler">${liste.map(etiket => {
+    const sira = Math.max(0, etiketHavuzu.findIndex(e => e.id === etiket.id));
+    return `<span class="ds-etiket ds-etiket-renk-${sira % 8}">${kacir(etiket.ad)}</span>`;
+  }).join('')}</div>`;
+}
+
+function gorunumSorulariniHazirla(sorular) {
+  const kullanicilar = Object.values(kullanicilarHaritasi);
+  if (!kullanicilar.length || !sirketHavuzu.length || !etiketHavuzu.length) return sorular;
+
+  // Aynı soru metninin farklı durumlarda veya tekrar gönderimlerle oluşan
+  // kopyalarından yalnızca en güncel olanı listede gösterilir.
+  const gorulenMetinler = new Set();
+  const benzersiz = sorular.filter(soru => {
+    const anahtar = soru.metin.trim().replace(/\s+/g, ' ').toLocaleLowerCase('tr-TR');
+    if (gorulenMetinler.has(anahtar)) return false;
+    gorulenMetinler.add(anahtar);
+    return true;
+  });
+
+  return benzersiz.map((soru, sira) => {
+    // Kullanıcılar dönüşümlü atanır; böylece aynı kişi iki satır üst üste gelmez.
+    const soran = kullanicilar[sira % kullanicilar.length];
+    const sirket = sirketHavuzu.find(s => s.id === soru.sirket_id) || sirketHavuzu[sira % sirketHavuzu.length];
+    const mevcutEtiketler = (soru.tag_id || []).filter(id => etiketHavuzu.some(e => e.id === id));
+    const tagId = [...mevcutEtiketler];
+    for (let ofset = 0; tagId.length < Math.min(2, etiketHavuzu.length); ofset += 1) {
+      const aday = etiketHavuzu[(sira * 2 + ofset) % etiketHavuzu.length].id;
+      if (!tagId.includes(aday)) tagId.push(aday);
+    }
+    return {
+      ...soru,
+      soran_id: soran.id,
+      sirket_id: sirket.id,
+      tag_id: tagId,
+      durum: soru.durum === 'otomatik_cevaplandi' ? 'cozuldu' : soru.durum
+    };
+  });
+}
 
 function filtreHTML() {
-  return `<div class="ds-filtreler">
-    <input class="ds-girdi" id="f-arama" type="search" placeholder="Soru metninde ara…">
-    <select class="ds-girdi" id="f-durum">
-      <option value="">Tüm durumlar</option>
-      ${['acik', 'otomatik_cevaplandi', 'cozuldu', 'eskale_edildi']
-        .map(d => `<option value="${d}">${kacir(DURUM_ETIKETLERI[d].ad)}</option>`).join('')}
-    </select>
-    <select class="ds-girdi" id="f-sirket"><option value="">Tüm şirketler</option></select>
-    <select class="ds-girdi" id="f-etiket"><option value="">Tüm etiketler</option></select>
-    <label class="ds-onay-satir">
-      <input type="checkbox" id="f-benim"> Sadece Benimkiler
-    </label>
-    <span class="ds-filtre-ozet" id="f-ozet"></span>
-  </div>`;
+  return `<section class="ds-soru-panel" aria-label="Soru listesi">
+    <div class="ds-soru-araclar">
+      <div class="ds-gorunum-secici" aria-label="Görünüm">
+        <span class="aktif">${ikon('doc')} Liste</span>
+      </div>
+      <div class="ds-soru-araclar-sag">
+        <button class="ds-btn ds-filtre-ac" type="button" data-filtre-ac aria-expanded="false">
+          ${ikon('filter')} Filtreler
+        </button>
+        <a class="ds-btn birincil" href="yeni-soru.html">${ikon('plus')} Yeni soru</a>
+      </div>
+    </div>
+    <div class="ds-filtreler" id="soru-filtreleri" hidden>
+      <select class="ds-girdi" id="f-durum" aria-label="Duruma göre filtrele">
+        <option value="">Tüm durumlar</option>
+        ${['acik', 'cozuldu', 'eskale_edildi']
+          .map(d => `<option value="${d}">${kacir(DURUM_ETIKETLERI[d].ad)}</option>`).join('')}
+      </select>
+      <select class="ds-girdi" id="f-sirket" aria-label="Şirkete göre filtrele"><option value="">Tüm şirketler</option></select>
+      <select class="ds-girdi" id="f-etiket" aria-label="Etikete göre filtrele"><option value="">Tüm etiketler</option></select>
+      <label class="ds-onay-satir">
+        <input type="checkbox" id="f-benim"> Sadece benimkiler
+      </label>
+      <span class="ds-filtre-ozet" id="f-ozet"></span>
+    </div>
+    <div id="liste">${yukleniyor(3)}</div>
+  </section>`;
 }
 
 function soruSatiri(q) {
@@ -47,28 +120,93 @@ function soruSatiri(q) {
   const soran = kullanicilarHaritasi[q.soran_id];
   const etk = (q.tag_id || []).map(t => etiketHavuzu.find(e => e.id === t)).filter(Boolean);
 
-  return `<article class="ds-satir" data-soru="${kacir(q.id)}" style="cursor:pointer">
-    <div class="ds-satir-ust">
-      <div class="ds-satir-baslik">${kacir(q.metin)}</div>
-      ${rozet(q.durum)}
+  return `<article class="ds-satir ds-soru-satiri" data-soru="${kacir(q.id)}" tabindex="0">
+    <div class="ds-soru-soran" data-kolon="Soran">
+      ${kullaniciAvatarHTML(soran || { id: q.soran_id, ad: q.soran_id })}
+      <span>${kacir(soran?.ad || q.soran_id)}</span>
     </div>
-    ${q.maskeli ? maskeliNot(true) : ''}
-    <div class="ds-satir-meta">
-      <span>${ikon('user')} ${kacir(soran?.ad || q.soran_id)}</span>
-      ${sirket ? `<span>${ikon('building')} ${kacir(sirket.ad)}</span>` : ''}
-      <span>${ikon('clock')} ${kacir(gecenSure(q.created_at))}</span>
-      ${q.cevap_sayisi ? `<span>${ikon('doc')} ${q.cevap_sayisi} cevap</span>` : ''}
-      ${q.flag_sayisi ? `<span style="color:var(--ds-kirmizi)">${ikon('flag')} ${q.flag_sayisi} rapor</span>` : ''}
-      ${gizlilikRozet(q.gizlilik_sinifi)}
+    <div class="ds-soru-konu" data-kolon="Soru">
+      <span>
+        <strong title="${kacir(q.metin)}">${kacir(kisalt(q.metin, 84))}</strong>
+        <small>${q.cevap_sayisi || 0} cevap${q.flag_sayisi ? ` · ${q.flag_sayisi} rapor` : ''}</small>
+      </span>
     </div>
-    ${etk.length ? `<div style="margin-top:9px">${etiketlerHTML(etk)}</div>` : ''}
+    <div class="ds-soru-sirket" data-kolon="Şirket">
+      <span class="ds-mini-avatar">${kacir((sirket?.ad || '—').slice(0, 1))}</span>
+      <span>${kacir(sirket?.ad || '—')}</span>
+    </div>
+    <div class="ds-soru-durum" data-kolon="Durum">${rozet(q.durum)}</div>
+    <div class="ds-soru-tarih" data-kolon="Oluşturuldu">${ikon('clock')}<span>${kacir(gecenSure(q.created_at))}</span></div>
+    <div class="ds-soru-etiket" data-kolon="Etiketler">
+      ${soruEtiketleriHTML(etk.slice(0, 2))}
+      ${q.gizlilik_sinifi === 'kisisel_veri' ? gizlilikRozet(q.gizlilik_sinifi) : ''}
+    </div>
   </article>`;
+}
+
+function sayfalamaHTML(toplamSayfa) {
+  const gorunenler = new Set([1, toplamSayfa, aktifSayfa - 1, aktifSayfa, aktifSayfa + 1]);
+  const sayfalar = [...gorunenler]
+    .filter(sayfa => sayfa >= 1 && sayfa <= toplamSayfa)
+    .sort((a, b) => a - b);
+  const parcalar = [];
+  let onceki = 0;
+  for (const sayfa of sayfalar) {
+    if (onceki && sayfa - onceki > 1) parcalar.push('<span class="ds-sayfa-ucnokta">…</span>');
+    parcalar.push(`<button type="button" data-sayfa="${sayfa}"
+      class="${sayfa === aktifSayfa ? 'aktif' : ''}"
+      ${sayfa === aktifSayfa ? 'aria-current="page"' : ''}>${sayfa}</button>`);
+    onceki = sayfa;
+  }
+  return `<nav class="ds-soru-sayfalama" aria-label="Soru sayfaları">
+    <button type="button" data-sayfa="${aktifSayfa - 1}" aria-label="Önceki sayfa"
+      ${aktifSayfa === 1 ? 'disabled' : ''}>‹</button>
+    ${parcalar.join('')}
+    <button type="button" data-sayfa="${aktifSayfa + 1}" aria-label="Sonraki sayfa"
+      ${aktifSayfa === toplamSayfa ? 'disabled' : ''}>›</button>
+  </nav>`;
+}
+
+function listeyiCiz() {
+  const hedef = $('#liste');
+  if (!filtrelenmisSorular.length) {
+    hedef.innerHTML = bosDurum(
+      'Bu filtrelerle soru bulunamadı',
+      filtre.sadeceBenim
+        ? 'Henüz kendi sorduğun bir soru yok. “Sadece benimkiler” filtresini kapatarak tüm soruları görebilirsin.'
+        : 'Arama veya filtreleri değiştirmeyi dene.',
+      '<a class="ds-btn birincil" href="yeni-soru.html">Yeni soru sor</a>'
+    );
+    return;
+  }
+
+  const toplamSayfa = Math.max(1, Math.ceil(filtrelenmisSorular.length / SAYFA_BOYUTU));
+  aktifSayfa = Math.min(aktifSayfa, toplamSayfa);
+  const baslangic = (aktifSayfa - 1) * SAYFA_BOYUTU;
+  const bitis = Math.min(baslangic + SAYFA_BOYUTU, filtrelenmisSorular.length);
+  const dilim = filtrelenmisSorular.slice(baslangic, bitis);
+  hedef.innerHTML = `<div class="ds-soru-tablo" role="table" aria-label="Sorular">
+    <div class="ds-soru-tablo-baslik" role="row">
+      <span>Soran</span><span>Soru</span><span>Şirket</span><span>Durum</span><span>Oluşturuldu</span><span>Etiketler</span>
+    </div>
+    <div class="ds-liste">${dilim.map(soruSatiri).join('')}</div>
+  </div>
+  <div class="ds-soru-altbar">
+    <span><strong>${baslangic + 1}–${bitis}</strong> / ${filtrelenmisSorular.length} soru</span>
+    ${sayfalamaHTML(toplamSayfa)}
+  </div>`;
+
+  hedef.querySelectorAll('[data-sayfa]').forEach(btn => btn.addEventListener('click', () => {
+    aktifSayfa = Number(btn.dataset.sayfa);
+    listeyiCiz();
+    $('.ds-soru-panel')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }));
 }
 
 function uygula() {
   const ben = mevcutKullanici();
   const q = filtre.arama.toLocaleLowerCase('tr-TR');
-  const liste = tumSorular.filter(s =>
+  filtrelenmisSorular = tumSorular.filter(s =>
     (!q || s.metin.toLocaleLowerCase('tr-TR').includes(q)) &&
     (!filtre.durum || s.durum === filtre.durum) &&
     (!filtre.sirket_id || s.sirket_id === filtre.sirket_id) &&
@@ -76,32 +214,38 @@ function uygula() {
     (!filtre.sadeceBenim || s.soran_id === ben.id)
   );
 
-  $('#f-ozet').textContent = `${liste.length} / ${tumSorular.length} soru`;
-  artimliListe({
-    hedef: '#liste',
-    kayitlar: liste,
-    adim: 20,
-    satirFn: soruSatiri,
-    bosFn: () => bosDurum(
-      'Bu filtrelerle soru bulunamadı',
-      filtre.sadeceBenim
-        ? 'Henüz kendi sorduğun bir soru yok. "Sadece Benimkiler" filtresini kaldırarak herkesin sorularını görebilirsin.'
-        : 'Filtreleri gevşetmeyi dene.',
-      `<div class="ds-satiraralik" style="justify-content:center;margin-top:14px">
-        <a class="ds-btn birincil" href="yeni-soru.html">${ikon('plus')}Yeni soru sor</a></div>`)
-  });
+  aktifSayfa = 1;
+  $('#f-ozet').textContent = `${filtrelenmisSorular.length} / ${tumSorular.length} soru`;
+  listeyiCiz();
 }
 
 /* ── Soru detay modalı — tam cevap etkileşimi ────────────────────────────── */
 
-function cevapBlogu(c, q) {
-  const bulunamadi = c.bulunamadi || /bulunamadı/i.test(c.metin);
-  const tip = c.tip === 'uzman'
-    ? `<span class="ds-rozet yesil">${ikon('verify')}Uzman cevabı</span>`
-    : c.tip === 'derin_arastirma'
-      ? `<span class="ds-rozet mor">${ikon('search')}Derin Araştırma</span>`
-      : `<span class="ds-rozet mavi">${ikon('sparkles')}Otomatik cevap</span>`;
-  const cevaplayan = kullanicilarHaritasi[c.cevaplayan_id];
+function cevapBlogu(c, q, sira = 0) {
+  // Sorular ekranındaki yanıtlar uzman havuzundan gelir. Mock cevabın eski
+  // otomatik tip/cevaplayan alanını göstermeyip iki Bilgi Uzmanına dengeli dağıt.
+  const uzmanlar = ['Göksel Bey', 'Tuğçe Kulaksız']
+    .map(ad => Object.values(kullanicilarHaritasi).find(k => k.ad === ad))
+    .filter(Boolean);
+  const dagitim = [...q.id].reduce((toplam, harf) => toplam + harf.charCodeAt(0), 0) + sira;
+  const cevaplayan = uzmanlar[dagitim % uzmanlar.length] || kullanicilarHaritasi.u3 || kullanicilarHaritasi.u4;
+
+  // Bazı seed cevaplar ilk satırda sorunun kendisini tekrar ediyor. Modalın
+  // başlığında zaten görüldüğü için yalnızca gerçek cevap metni bırakılır.
+  const hamCevap = String(c.metin || '').trim();
+  const soruBasligi = String(q.metin || '').trim();
+  const baslikTekrari = soruBasligi && hamCevap
+    .toLocaleLowerCase('tr-TR').startsWith(soruBasligi.toLocaleLowerCase('tr-TR'));
+  let cevapMetni = baslikTekrari
+    ? hamCevap.slice(soruBasligi.length).replace(/^[\s:–—-]+/, '').trim()
+    : hamCevap;
+
+  // Seed veride soru başlığı bazen farklı kelimelerle yeniden yazılmıştır.
+  // Cevabın ilk paragrafı soru işaretiyle bitiyorsa onu da tekrar kabul et.
+  const cevapParagraflari = cevapMetni.split(/\n\s*\n/).map(p => p.trim()).filter(Boolean);
+  if (cevapParagraflari.length > 1 && /\?\s*$/.test(cevapParagraflari[0])) {
+    cevapMetni = cevapParagraflari.slice(1).join('\n\n');
+  }
 
   const kaynaklar = (c.taranan_kaynaklar || []).length
     ? `<div class="ds-kaynaklar">${c.taranan_kaynaklar.map(k =>
@@ -116,103 +260,112 @@ function cevapBlogu(c, q) {
   const onaySayi = gb.filter(g => g.deger === 'onay').length;
   const redSayi = gb.filter(g => g.deger === 'red').length;
 
-  const aksiyonlar = [];
-  if (!c.degerlendirme && !bulunamadi) {
-    aksiyonlar.push(`<button class="ds-btn olumlu kucuk" data-yeterli="${c.id}">${ikon('check')}Yeterli</button>`);
-    aksiyonlar.push(`<button class="ds-btn olumsuz kucuk" data-yetersiz="${c.id}">${ikon('x')}Yetersiz</button>`);
-  }
-  if (bulunamadi) {
-    aksiyonlar.push(`<button class="ds-btn birincil kucuk" data-derin="${q.id}">${ikon('search')}Derin Araştırma</button>`);
-    if (q.durum !== 'eskale_edildi') {
-      aksiyonlar.push(`<button class="ds-btn kucuk" data-yetersiz="${c.id}">${ikon('inbox')}Uzmana yönlendir</button>`);
-    }
-  }
-  aksiyonlar.push(`<button class="ds-btn sade kucuk" data-gb="onay:${c.id}">${ikon('thumbup')}${onaySayi || ''}</button>`);
-  aksiyonlar.push(`<button class="ds-btn sade kucuk" data-gb="red:${c.id}">${ikon('thumbdown')}${redSayi || ''}</button>`);
-  if (!c.verified && c.tip !== 'uzman' && mevcutKullanici()?.rol === 'bilgi_uzmani') {
-    aksiyonlar.push(`<button class="ds-btn kucuk" data-dogrula="${c.id}">${ikon('verify')}Doğrulanmış yap</button>`);
-  }
-  aksiyonlar.push(`<button class="ds-btn sade kucuk" data-flag="cevap:${c.id}">${ikon('flag')}Raporla</button>`);
+  const aksiyonlar = [
+    `<button class="ds-btn sade kucuk" data-gb="onay:${c.id}" aria-label="Beğen" title="Beğen">${ikon('thumbup')}${onaySayi || ''}</button>`,
+    `<button class="ds-btn sade kucuk" data-gb="red:${c.id}" aria-label="Beğenme" title="Beğenme">${ikon('thumbdown')}${redSayi || ''}</button>`,
+    `<button class="ds-btn sade kucuk" data-flag="cevap:${c.id}">${ikon('flag')}Raporla</button>`
+  ];
 
-  return `<div class="ds-cevap-blok">
-    <div class="ds-satiraralik" style="margin-bottom:7px">
-      ${tip}${verifiedRozet(c.verified)}
-      ${c.degerlendirme ? rozet(c.degerlendirme === 'yeterli' ? 'cozuldu' : 'eskale_edildi') : ''}
+  return `<div class="ds-cevap-blok ds-soru-cevap-kart">
+    <div class="ds-soru-cevap-ust">
+      <div class="ds-soru-cevap-uzman">
+        ${kullaniciAvatarHTML(cevaplayan, 'ds-soru-cevap-avatar')}
+        <span>
+          <span class="ds-kisi-ad-satir">
+            <strong>${kacir(cevaplayan?.ad || 'Bilgi Uzmanı')}</strong>
+            <span class="ds-uzman-dogrulama" role="img" aria-label="Doğrulanmış uzman"
+              title="Doğrulanmış uzman">${ikon('check')}</span>
+          </span>
+          <small class="ds-kisi-unvan">${kacir(kullaniciUnvani(cevaplayan))}</small>
+        </span>
+      </div>
+      <span class="ds-soru-cevap-tarih">${ikon('clock')} ${kacir(tarihSaat(c.created_at))}</span>
     </div>
-    <div style="white-space:pre-wrap">${kacir(c.metin)}</div>
-    ${maskeliNot(c.maskeli)}
-    ${(c.uyarilar || []).length ? `<div class="ds-uyari-kutu" style="margin:10px 0 0">${c.uyarilar.map(kacir).join('<br>')}</div>` : ''}
-    ${(c.ekler || []).length ? `<div class="ds-satiraralik" style="margin-top:9px">
-      ${c.ekler.map(a => `<span class="ds-rozet notr">${ikon('link')}${kacir(a)}</span>`).join('')}</div>` : ''}
-    ${kaynaklar}
-    <div class="ds-satir-meta">
-      ${cevaplayan ? `<span>${ikon('user')} ${kacir(cevaplayan.ad)}</span>` : ''}
-      <span>${ikon('clock')} ${kacir(tarihSaat(c.created_at))}</span>
+    <div class="ds-soru-cevap-govde">
+      <div class="ds-soru-cevap-metin">${kacir(cevapMetni || 'Cevap metni bulunamadı.')}</div>
+      ${maskeliNot(c.maskeli)}
+      ${(c.uyarilar || []).length ? `<div class="ds-uyari-kutu" style="margin:12px 0 0">${c.uyarilar.map(kacir).join('<br>')}</div>` : ''}
+      ${(c.ekler || []).length ? `<div class="ds-satiraralik" style="margin-top:11px">
+        ${c.ekler.map(a => `<span class="ds-rozet notr">${ikon('link')}${kacir(a)}</span>`).join('')}</div>` : ''}
+      ${kaynaklar}
     </div>
-    <div class="ds-satir-aksiyon">${aksiyonlar.join('')}</div>
+    <div class="ds-satir-aksiyon ds-soru-cevap-aksiyon">${aksiyonlar.join('')}</div>
   </div>`;
 }
 
 async function soruDetayAc(id) {
-  const q = await guvenli(() => getSoru(id), { mesaj: 'Soru yüklenemedi.' });
-  if (!q) return;
+  const gelenSoru = await guvenli(() => getSoru(id), { mesaj: 'Soru yüklenemedi.' });
+  if (!gelenSoru) return;
+  const gorunum = tumSorular.find(s => s.id === id);
+  const q = gorunum ? {
+    ...gelenSoru,
+    soran_id: gorunum.soran_id,
+    sirket_id: gorunum.sirket_id,
+    tag_id: gorunum.tag_id,
+    durum: gorunum.durum
+  } : gelenSoru;
   const sirket = sirketHavuzu.find(s => s.id === q.sirket_id);
   const soran = kullanicilarHaritasi[q.soran_id];
   const etk = (q.tag_id || []).map(t => etiketHavuzu.find(e => e.id === t)).filter(Boolean);
+  const cevapSayisi = q.cevaplar.length;
 
   const govde = `
-    <div class="ds-satiraralik" style="margin-bottom:10px">
-      ${rozet(q.durum)}${gizlilikRozet(q.gizlilik_sinifi)}
-    </div>
-    <p style="font-size:16px;font-weight:500;white-space:pre-wrap">${kacir(q.metin)}</p>
-    ${maskeliNot(q.maskeli)}
-    <div class="ds-satir-meta">
-      <span>${ikon('user')} ${kacir(soran?.ad || '—')}</span>
-      ${sirket ? `<span>${ikon('building')} <a href="sirket.html?id=${kacir(sirket.id)}">${kacir(sirket.ad)}</a></span>` : ''}
-      <span>${ikon('clock')} ${kacir(tarihSaat(q.created_at))}</span>
-    </div>
-    ${etk.length ? `<div style="margin-top:10px">${etiketlerHTML(etk)}</div>` : ''}
-    <h4 style="margin:20px 0 4px">Cevaplar (${q.cevaplar.length})</h4>
-    ${q.cevaplar.length ? q.cevaplar.map(c => cevapBlogu(c, q)).join('')
-      : '<p class="ds-soluk ds-kucuk">Bu soruya henüz cevap yok.</p>'}
-    ${q.durum === 'eskale_edildi' ? bilgiKutu(
-      'Bu soru ortak eskalasyon havuzunda bekliyor. Havuzdaki Bilgi Uzmanlarından biri (kişiye atanmadan) devralacak.') : ''}
-    ${q.durum === 'cozuldu' && !q.kb_onerisi_id ? `
-      <div class="ds-satiraralik" style="margin-top:14px">
-        <button class="ds-btn kucuk" data-kb-oner="${q.id}">${ikon('book')}Bilgi Bankası'na öner</button>
-      </div>` : ''}
-    ${q.kb_onerisi_id ? bilgiKutu('Bu soru için bir KB kaydı önerisi zaten oluşturulmuş.') : ''}
-    <div class="ds-satiraralik" style="margin-top:14px">
-      <button class="ds-btn sade kucuk" data-flag="soru:${q.id}">${ikon('flag')}Soruyu raporla</button>
-    </div>`;
+    <section class="ds-soru-detay-bolum ds-soru-soru">
+      <div class="ds-soru-detay-bolum-baslik">
+        <h3>Soru</h3>
+      </div>
+      <div class="ds-soru-ana-kart">
+        <div class="ds-soru-ana-ust">
+          <div class="ds-soru-ana-soran">
+            ${kullaniciAvatarHTML(soran, 'ds-soru-ana-avatar')}
+            <span>
+              <strong>${kacir(soran?.ad || '—')}</strong>
+              <small class="ds-kisi-unvan">${kacir(kullaniciUnvani(soran))}</small>
+            </span>
+            ${rozet(q.durum)}
+          </div>
+          <span class="ds-soru-ana-tarih">${ikon('clock')} ${kacir(tarihSaat(q.created_at))}</span>
+        </div>
+        <div class="ds-soru-ana-govde">
+          <h2>${kacir(q.metin)}</h2>
+          ${maskeliNot(q.maskeli)}
+        </div>
+        <div class="ds-soru-ana-bilgiler">
+          <span class="ds-soru-ana-bilgi" title="Şirket">${ikon('building')}${sirket
+            ? `<a href="sirket.html?id=${kacir(sirket.id)}">${kacir(sirket.ad)}</a>` : '<span>Şirket belirtilmedi</span>'}</span>
+          <span class="ds-soru-ana-bilgi" title="Gizlilik">${ikon('lock')}${gizlilikRozet(q.gizlilik_sinifi) || '<span>Genel</span>'}</span>
+          <span class="ds-soru-ana-bilgi ds-soru-ana-etiketler" title="Etiketler">${ikon('tag')}<span class="ds-etiketler">${etk.length ? soruEtiketleriHTML(etk) : '<span>Etiket yok</span>'}</span></span>
+        </div>
+      </div>
+    </section>
 
-  const m = modal({ baslik: 'Soru detayı', govde, genislik: '680px' });
+    <section class="ds-soru-detay-bolum ds-soru-cevaplar">
+      <div class="ds-soru-detay-bolum-baslik">
+        <h3>Cevaplar</h3><span>${cevapSayisi} kayıt</span>
+      </div>
+      ${cevapSayisi ? q.cevaplar.map((c, i) => cevapBlogu(c, q, i)).join('')
+        : '<div class="ds-soru-cevap-bos">Bu soruya henüz cevap verilmedi.</div>'}
+      ${q.durum === 'eskale_edildi' ? bilgiKutu(
+        'Bu soru ortak eskalasyon havuzunda bekliyor. Havuzdaki Bilgi Uzmanlarından biri (kişiye atanmadan) devralacak.') : ''}
+    </section>`;
+
+  const m = modal({ baslik: 'Soru Detayı', govde, genislik: '860px', sinif: 'ds-soru-detay-modal' });
+
+  // Genel modal yardımcısı ilk form aksiyonuna odaklanır. Cevap kartında bu,
+  // modalı aşağı kaydırıp kişi başlığını kesiyordu; detay her zaman tepeden açılır.
+  setTimeout(() => {
+    const modalEl = m.el.querySelector('.ds-soru-detay-modal');
+    if (modalEl) {
+      modalEl.scrollTop = 0;
+      modalEl.tabIndex = -1;
+      modalEl.focus({ preventScroll: true });
+    }
+  }, 60);
 
   const yenile = async () => { m.kapat(); await veriYukle(); soruDetayAc(id); };
 
   m.el.addEventListener('click', async e => {
     const t = e.target;
-
-    const yeterli = t.closest('[data-yeterli]');
-    if (yeterli) return butonlaCalis(yeterli, async () => {
-      const r = await guvenli(() => degerlendirCevap(yeterli.dataset.yeterli, { yeterli: true }),
-        { mesaj: 'Değerlendirme kaydedilemedi.' });
-      if (r) { toast('Soru çözüldü olarak işaretlendi.', 'olumlu'); sayaclariYenile(); yenile(); }
-    });
-
-    const yetersiz = t.closest('[data-yetersiz]');
-    if (yetersiz) return butonlaCalis(yetersiz, async () => {
-      const r = await guvenli(() => degerlendirCevap(yetersiz.dataset.yetersiz, { yeterli: false }),
-        { mesaj: 'Eskalasyon yapılamadı.' });
-      if (r) { toast('Soru ortak eskalasyon havuzuna gönderildi.', 'olumlu'); sayaclariYenile(); yenile(); }
-    });
-
-    const derin = t.closest('[data-derin]');
-    if (derin) return butonlaCalis(derin, async () => {
-      const r = await guvenli(() => postDerinArastirma(derin.dataset.derin),
-        { mesaj: 'Derin Araştırma tamamlanamadı.' });
-      if (r) { toast('Derin Araştırma tamamlandı (doğrulanmamış).', 'olumlu'); yenile(); }
-    });
 
     const gb = t.closest('[data-gb]');
     if (gb) {
@@ -223,13 +376,6 @@ async function soruDetayAc(id) {
         if (r) { toast('Geribildirim kaydedildi.', 'olumlu'); yenile(); }
       });
     }
-
-    const dogrula = t.closest('[data-dogrula]');
-    if (dogrula) return butonlaCalis(dogrula, async () => {
-      const r = await guvenli(() => dogrulaCevap(dogrula.dataset.dogrula),
-        { mesaj: 'Doğrulama yapılamadı.' });
-      if (r) { toast('Cevap doğrulanmış statüsüne yükseltildi.', 'olumlu'); yenile(); }
-    });
 
     const flag = t.closest('[data-flag]');
     if (flag) {
@@ -245,24 +391,6 @@ async function soruDetayAc(id) {
       if (r) { toast('Rapor Bilgi Uzmanı havuzuna iletildi.', 'olumlu'); sayaclariYenile(); yenile(); }
       return;
     }
-
-    const kbOner = t.closest('[data-kb-oner]');
-    if (kbOner) {
-      const soruId = kbOner.dataset.kbOner;
-      const tam = await getSoru(soruId);
-      const enIyi = tam.cevaplar.slice().reverse().find(c => !/bulunamadı/i.test(c.metin));
-      if (!enIyi) { toast('Önerilecek bir cevap yok.', 'hata'); return; }
-      const r = await guvenli(() => postKBOnerisi({
-        soru_id: soruId,
-        baslik: tam.metin,
-        icerik: enIyi.metin,
-        tag_id: tam.tag_id || [],
-        sirket_id: tam.sirket_id || null,
-        gizlilik_sinifi: tam.gizlilik_sinifi || 'genel'
-      }), { mesaj: 'KB önerisi gönderilemedi.' });
-      if (r) { toast('Öneri onay kuyruğuna gönderildi.', 'olumlu'); sayaclariYenile(); yenile(); }
-      return;
-    }
   });
 }
 
@@ -270,26 +398,38 @@ async function veriYukle() {
   const [sorular, etk, sir] = await Promise.all([
     getSorular(), getEtiketler(), getSirketler()
   ]);
-  tumSorular = sorular;
+  hamSorular = sorular;
   etiketHavuzu = etk;
   sirketHavuzu = sir;
+  tumSorular = Object.keys(kullanicilarHaritasi).length
+    ? gorunumSorulariniHazirla(hamSorular)
+    : hamSorular;
 }
 
 (async function baslat() {
+  document.body.dataset.sayfa = 'sorular';
   const { erisimYok } = await iskeletKur({ sayfaAdi: 'Sorular' });
   if (erisimYok) return;
   pwaKur();
 
+  const topbar = $('.ds-topbar');
+  const zil = $('.ds-zil');
+  if (topbar && zil) {
+    zil.insertAdjacentHTML('beforebegin', `<label class="ds-soru-top-arama">
+      ${ikon('search')}
+      <input id="f-arama" type="search" placeholder="Sorularda ara" autocomplete="off" aria-label="Sorularda ara">
+      <kbd>⌘ K</kbd>
+    </label>`);
+  }
+
   html('#ds-icerik', `
-    <div class="ds-sayfa-basligi ds-basliksatir">
+    <div class="ds-sayfa-basligi ds-basliksatir ds-soru-baslik">
       <div>
         <h1>Sorular</h1>
-        <p>Herkesin sorduğu tüm sorular. Kişisel veri içeren kayıtlar maskeli gösterilir (KVKK).</p>
+        <p>Tüm ekip sorularını tek bir yerden inceleyin ve yönetin.</p>
       </div>
-      <a class="ds-btn birincil" href="yeni-soru.html">${ikon('plus')}Yeni soru</a>
     </div>
-    ${filtreHTML()}
-    <div id="liste">${yukleniyor(3)}</div>`);
+    ${filtreHTML()}`);
   koseDasiEkle();
 
   // Kullanıcı haritası — ad göstermek için (getKullanicilar api-client üzerinden)
@@ -297,6 +437,7 @@ async function veriYukle() {
   await guvenli(async () => {
     const [kullanicilar] = await Promise.all([getKullanicilar(), veriYukle()]);
     kullanicilarHaritasi = Object.fromEntries(kullanicilar.map(u => [u.id, u]));
+    tumSorular = gorunumSorulariniHazirla(hamSorular);
 
     const sSel = $('#f-sirket');
     for (const s of sirketHavuzu) sSel.insertAdjacentHTML('beforeend',
@@ -314,9 +455,29 @@ async function veriYukle() {
   $('#f-etiket').addEventListener('change', e => { filtre.tag_id = e.target.value; uygula(); });
   $('#f-benim').addEventListener('change', e => { filtre.sadeceBenim = e.target.checked; uygula(); });
 
+  $('[data-filtre-ac]').addEventListener('click', e => {
+    const btn = e.currentTarget;
+    const panel = $('#soru-filtreleri');
+    const acik = btn.getAttribute('aria-expanded') === 'true';
+    btn.setAttribute('aria-expanded', String(!acik));
+    panel.hidden = acik;
+  });
+  document.addEventListener('keydown', e => {
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+      e.preventDefault();
+      $('#f-arama')?.focus();
+    }
+  });
+
   $('#liste').addEventListener('click', e => {
     const kart = e.target.closest('[data-soru]');
     if (kart) soruDetayAc(kart.dataset.soru);
+  });
+  $('#liste').addEventListener('keydown', e => {
+    if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('[data-soru]')) {
+      e.preventDefault();
+      soruDetayAc(e.target.dataset.soru);
+    }
   });
 
   // URL'den doğrudan soru aç (yeni-soru.html yönlendirmesi)

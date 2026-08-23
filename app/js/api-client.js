@@ -67,6 +67,20 @@ function store() {
       const temel = tazeSeed();
       _store = { ...temel, ...parsed };
       for (const k of KOLEKSIYONLAR) if (!Array.isArray(_store[k])) _store[k] = temel[k];
+
+      // Örnek soru sahipleri güncellendiğinde açık prototip sekmeleri de yeni
+      // dağılımı görsün. Yalnızca seed'de bulunan q1… kayıtları eşleştirilir;
+      // kullanıcının sonradan oluşturduğu sorulara dokunulmaz.
+      const seedSoranlari = new Map(seed.mockSorular.map(q => [q.id, q.soran_id]));
+      let soruSahibiGuncellendi = false;
+      for (const q of _store.sorular) {
+        const yeniSoran = seedSoranlari.get(q.id);
+        if (yeniSoran && q.soran_id !== yeniSoran) {
+          q.soran_id = yeniSoran;
+          soruSahibiGuncellendi = true;
+        }
+      }
+      if (soruSahibiGuncellendi) yaz();
       return _store;
     }
   } catch (e) {
@@ -600,8 +614,9 @@ export async function getOnayKuyrugu() {
       sirket: s.sirketler.find(c => c.id === k.sirket_id) || null,
       kaynak_soru: k.kaynak_soru_id ? maskeliSoru(s.sorular.find(q => q.id === k.kaynak_soru_id)) : null,
       kaynak_mevzuat: s.mevzuatIcerik.find(mi => mi.id === k.kaynak_mevzuat_id) || null,
-      // 05 §2: kaynak türü onay ihtiyacını değiştirmez — ama görünür olmalı
-      kaynak_turu: k.kaynak_mevzuat_id ? 'mevzuat_taramasi' : (k.kaynak_soru_id ? 'kullanici_sorusu' : 'uzman_girdisi')
+      // Kuyruğa yalnızca mevzuat taraması ve uzman içeriği düşer (AI cevapları düşmez).
+      // Kaynak soru bilgisi bağlam olarak korunur; içeriğin yazarı yine uzmandır.
+      kaynak_turu: k.kaynak_turu || (k.kaynak_mevzuat_id ? 'mevzuat_taramasi' : 'uzman_girdisi')
     }));
 }
 
@@ -609,12 +624,23 @@ export async function getOnayKuyrugu() {
  * POST /api/kb-kayitlari — 13 §2.1
  * Çözülen sorunun KB'ye öneri olarak gönderilmesi (PRD §4.2).
  * 04-KVKK FR-KVKK-4: PII içeren içerik KB'ye maskelenmiş olarak yazılır.
+ * Doğrulama Kuyruğu kuralı: bir sorudan öneri ancak UZMAN cevabından üretilebilir.
+ * AI / Derin Araştırma cevapları onay kuyruğuna düşmez.
  */
-export async function postKBOnerisi({ soru_id = null, baslik, icerik, tag_id = [], sirket_id = null, gizlilik_sinifi = 'genel' } = {}) {
+export async function postKBOnerisi({ soru_id = null, cevap_id = null, baslik, icerik, tag_id = [], sirket_id = null, gizlilik_sinifi = 'genel' } = {}) {
   if (!baslik || !baslik.trim()) throw new Error('KB kaydı başlığı boş olamaz.');
   if (!icerik || !icerik.trim()) throw new Error('KB kaydı içeriği boş olamaz.');
   await gecikme(200);
   const s = store();
+
+  if (soru_id) {
+    const kaynakCevap = cevap_id
+      ? s.cevaplar.find(c => c.id === cevap_id)
+      : s.cevaplar.filter(c => c.soru_id === soru_id && c.tip === 'uzman').pop();
+    if (!kaynakCevap || kaynakCevap.tip !== 'uzman') {
+      throw new Error('KB önerisi yalnızca uzman cevabından oluşturulabilir; AI cevapları onay kuyruğuna düşmez.');
+    }
+  }
 
   const kayit = {
     id: yeniId('kb'),
@@ -622,7 +648,9 @@ export async function postKBOnerisi({ soru_id = null, baslik, icerik, tag_id = [
     baslik: maskeleMetin(baslik.trim(), gizlilik_sinifi),
     icerik: maskeleMetin(icerik.trim(), gizlilik_sinifi),
     kaynak_soru_id: soru_id,
+    kaynak_cevap_id: cevap_id,
     kaynak_mevzuat_id: null,
+    kaynak_turu: 'uzman_girdisi',
     sirket_id,
     tag_id: Array.isArray(tag_id) ? tag_id : [],
     durum: 'onay_bekliyor',      // PRD §4.8: Öneri → Onay bekliyor
@@ -656,6 +684,12 @@ export async function onaylaKBKaydi(id) {
   k.verified = true;
   k.onaylayan_id = kullanici.id;
   k.onay_tarihi = simdi().slice(0, 10);
+  // Taramadan gelen içerik ancak uzman onayıyla "onaylandi" olur — taslak kalan
+  // içerik Bilgi Bankası'na girmez (bülten hariç, bkz. PRD §4.7).
+  if (k.kaynak_mevzuat_id) {
+    const mi = s.mevzuatIcerik.find(x => x.id === k.kaynak_mevzuat_id);
+    if (mi) mi.durum = 'onaylandi';
+  }
   yaz();
   log(`KB kaydı yayına alındı: ${id} ← ${kullanici.ad}`);
   return k;

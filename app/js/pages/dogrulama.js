@@ -1,7 +1,7 @@
 // pages/dogrulama.js — Doğrulama Kuyruğu / KB onay kademesi (Aşama 3)
 // PRD §4.8: KB Kaydı: Öneri → Onay bekliyor → { Yayında (verified) | Reddedildi }
-// 05 §2: Kaynak türü onay ihtiyacını DEĞİŞTİRMEZ — scraper'dan geleni de,
-//        kullanıcı sorusundan geleni de aynı kapıdan geçer. Kaynak türü görünür.
+// Kuyruğa düşen içerik: mevzuat taraması (scraper) veya uzman girdisi.
+//        AI cevaplarından KB önerisi üretilmez — bkz. api-client.js postKBOnerisi.
 // 05 §3: Onay kriterleri kontrol listesi olarak gösterilir.
 // Veri erişimi: SADECE api-client.js.
 
@@ -17,9 +17,10 @@ import { koseDasiEkle } from '../dasi.js';
 
 let saltOkur = false;
 
+// Kuyruğa yalnızca mevzuat taraması ve uzman içeriği düşer.
+// AI / Derin Araştırma cevapları KB önerisine dönüşmez (api-client.js postKBOnerisi).
 const KAYNAK_ETIKET = {
   mevzuat_taramasi: { ad: 'Mevzuat taramasından', renk: 'mor', ikon: 'search' },
-  kullanici_sorusu: { ad: 'Kullanıcı sorusundan', renk: 'mavi', ikon: 'question' },
   uzman_girdisi:    { ad: 'Uzman girdisi', renk: 'yesil', ikon: 'user' }
 };
 
@@ -86,9 +87,9 @@ function kriterlerAc(id, onaylaFn) {
   html('#ds-icerik', `
     <div class="ds-sayfa-basligi">
       <h1>Doğrulama Kuyruğu</h1>
-      <p>Bilgi Bankası'na girmeyi bekleyen kayıtlar. <strong>Kaynağın türü onay ihtiyacını
-         değiştirmez</strong> — resmi mevzuat taramasından gelen içerik de, kullanıcı
-         sorusundan gelen de aynı kapıdan geçer (Vizyon İlke #2).</p>
+      <p>Bilgi Bankası'na girmeyi bekleyen kayıtlar. Kuyruğa yalnızca <strong>mevzuat
+         taramasından</strong> gelen ve <strong>uzman girdisi</strong> olan içerik düşer —
+         AI cevapları KB kaydına dönüşmez.</p>
     </div>
     ${saltOkur ? uyariKutu('Bu ekranı salt görüntülüyorsun. KB onay/red yetkisi Bilgi Uzmanı Havuzu\'ndadır (RACI).') : ''}
     <div id="liste">${yukleniyor(2)}</div>`);

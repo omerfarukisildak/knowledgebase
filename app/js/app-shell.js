@@ -9,7 +9,7 @@
 import { SIDEBAR, UYGULAMA, ROL_ETIKETLERI } from './config.js';
 import { getMevcutKullanici, getSayaclar, setMevcutKullanici, getKullanicilar } from './api-client.js';
 import { ikon } from './ikonlar.js';
-import { $, $$, kacir, bas, rolAdi, modal, toast, guvenli } from './ui.js';
+import { $, $$, kacir, rolAdi, modal, toast, guvenli } from './ui.js';
 import { logKayitlari } from './log.js';
 
 let _kullanici = null;
@@ -58,7 +58,6 @@ function navMaddesi(m, aktif, sayaclar) {
       ${aktif === m.yol ? 'aria-current="page"' : ''} title="${kacir(m.ad)}${kilitli ? ' (salt görüntüleme)' : ''}">
     ${ikon(m.ikon)}
     <span class="ds-nav-ad">${kacir(m.ad)}</span>
-    ${kilitli ? `<span class="ds-nav-kilit" title="Salt görüntüleme">${ikon('lock')}</span>` : ''}
     ${sayi ? `<span class="ds-nav-sayac ${uyari ? 'uyari' : ''}">${sayi}</span>` : ''}
   </a>`;
 }
@@ -74,20 +73,20 @@ function sidebarHTML(aktif, sayaclar) {
   return `<aside class="ds-sidebar" id="ds-sidebar">
     <div class="ds-logo">
       <a class="ds-logo-satir" href="dasi.html" aria-label="${kacir(UYGULAMA.ad)} ana sayfa">
-        <span class="ds-logo-mark"></span>
-        <span class="ds-logo-yazi">${kacir(UYGULAMA.ad)}</span>
+        <img class="ds-logo-gorsel" src="assets/dakika-logo.png" alt="${kacir(UYGULAMA.ad)}">
       </a>
       <div class="ds-logo-alt">${kacir(UYGULAMA.altAd)}</div>
     </div>
     <nav class="ds-nav" aria-label="Ana menü">${gruplar}</nav>
     <div class="ds-sidebar-alt">
-      <button class="ds-kullanici-kart" data-rol-sec>
-        <span class="ds-avatar-kare">${kacir(bas(_kullanici.ad))}</span>
+      <button class="ds-kullanici-kart" data-rol-sec
+        title="${kacir(_kullanici.ad)} — rol değiştir">
+        <span class="ds-avatar-kare ds-kullanici-foto" data-avatar="${kacir(_kullanici.id)}"
+          role="img" aria-label="${kacir(_kullanici.ad)} profil fotoğrafı"></span>
         <span class="ds-kullanici-bilgi">
           <span class="ds-kullanici-ad">${kacir(_kullanici.ad)}</span>
           <span class="ds-kullanici-rol">${kacir(rolAdi(_kullanici.rol))}</span>
         </span>
-        ${ikon('roles')}
       </button>
     </div>
   </aside>`;
@@ -103,9 +102,10 @@ function topbarHTML(sayfaAdi, sayaclar) {
     <button class="ds-zil" data-bildirim aria-label="Bildirimler">
       ${ikon('bell')}${toplam ? '<span class="ds-zil-nokta"></span>' : ''}
     </button>
-    <button class="ds-topbar-kullanici" data-rol-sec>
-      <span class="ds-avatar-yuvarlak">${kacir(bas(_kullanici.ad))}</span>
-      <span>${kacir(_kullanici.ad.split(' ')[0])}</span>
+    <button class="ds-topbar-kullanici" data-rol-sec
+      title="${kacir(_kullanici.ad)} — rol değiştir" aria-label="${kacir(_kullanici.ad)} — rol değiştir">
+      <span class="ds-avatar-yuvarlak ds-kullanici-foto" data-avatar="${kacir(_kullanici.id)}"
+        role="img" aria-label="${kacir(_kullanici.ad)} profil fotoğrafı"></span>
       ${ikon('roles')}
     </button>
   </header>`;
@@ -122,7 +122,8 @@ async function rolSeciciAc() {
         <button class="ds-satir" data-kullanici="${u.id}"
           style="text-align:left;cursor:pointer;border:1px solid ${u.id === _kullanici.id ? 'var(--ds-primary)' : 'var(--ds-border-soft)'};background:var(--ds-surface-solid);width:100%">
           <div class="ds-satir-ust" style="margin:0">
-            <span class="ds-avatar-kare" style="background:#dfe3ee;color:#5c6480">${kacir(bas(u.ad))}</span>
+            <span class="ds-avatar-kare ds-kullanici-foto" data-avatar="${kacir(u.id)}"
+              role="img" aria-label="${kacir(u.ad)} profil fotoğrafı"></span>
             <span class="ds-satir-baslik">${kacir(u.ad)}
               <span class="ds-soluk ds-kucuk" style="display:block;font-weight:400">
                 ${kacir(rolAdi(u.rol))} · ${kacir(u.ekip)}${u.aktif ? '' : ' · pasif'}</span>
@@ -201,6 +202,7 @@ function logPaneliniAcKapa() {
 export async function iskeletKur({ sayfaAdi = '', yol = null } = {}) {
   _kullanici = await getMevcutKullanici();
   const aktif = yol || aktifYol();
+  const gomuluDasi = aktif === 'dasi.html' && new URLSearchParams(location.search).get('gomulu') === '1';
 
   // Yetki kapısı — FR-12
   if (!erisimVarMi(aktif)) {
@@ -216,6 +218,13 @@ export async function iskeletKur({ sayfaAdi = '', yol = null } = {}) {
           </div>
         </div></div></div></div></div>`;
     return { kullanici: _kullanici, saltOkur: true, erisimYok: true };
+  }
+
+  // Köşe sohbeti ana Dasi ekranını iframe içinde kullanır. Bu kipte sidebar ve
+  // topbar çizilmez; içerik mevcut #ds-icerik kökünde bırakılır.
+  if (gomuluDasi) {
+    document.title = `Dasi · ${UYGULAMA.ad} ${UYGULAMA.altAd}`;
+    return { kullanici: _kullanici, saltOkur: false, gomulu: true };
   }
 
   let sayaclar = {};

@@ -23,14 +23,20 @@ let etiketHavuzu = [];
 let saltOkur = false;
 const filtre = { arama: '', durum: 'yayinda', tag_id: '' };
 
+// Bilgi Bankası'na yalnızca uzman onayından geçmiş kayıt girer. Onay bekleyen /
+// reddedilen kayıtlar Doğrulama Kuyruğu'nun işi; burada yalnızca Bilgi Uzmanı görebilir.
+function onayGorebilir() {
+  return mevcutKullanici()?.rol === 'bilgi_uzmani';
+}
+
 function filtreHTML() {
   return `<div class="ds-filtreler">
     <input class="ds-girdi" id="f-arama" type="search" placeholder="Başlık veya içerikte ara…">
     <select class="ds-girdi" id="f-durum">
       <option value="yayinda">Yayında</option>
-      <option value="onay_bekliyor">Onay bekliyor</option>
+      ${onayGorebilir() ? `<option value="onay_bekliyor">Onay bekliyor</option>
       <option value="reddedildi">Reddedildi</option>
-      <option value="">Tüm durumlar</option>
+      <option value="">Tüm durumlar</option>` : ''}
     </select>
     <select class="ds-girdi" id="f-etiket"><option value="">Tüm etiketler</option></select>
     <span class="ds-filtre-ozet" id="f-ozet"></span>
@@ -59,8 +65,9 @@ function satir(k) {
 
 function uygula() {
   const q = filtre.arama.toLocaleLowerCase('tr-TR');
+  const durum = onayGorebilir() ? filtre.durum : 'yayinda';
   const liste = tumKayitlar.filter(k =>
-    (!filtre.durum || k.durum === filtre.durum) &&
+    (!durum || k.durum === durum) &&
     (!filtre.tag_id || (k.tag_id || []).includes(filtre.tag_id)) &&
     (!q || `${k.baslik} ${k.icerik}`.toLocaleLowerCase('tr-TR').includes(q))
   );
@@ -99,12 +106,6 @@ async function detayAc(id) {
           ${kacir(k.kaynak_mevzuat.baslik)}</a>${ikon('external')}</div>
       <div class="ds-kucuk ds-soluk">Erişim: ${kacir(tarih(k.kaynak_mevzuat.erisim_tarihi))} ·
         sürüm ${kacir(k.kaynak_mevzuat.versiyon)}</div>
-    </div>` : ''}
-
-    ${k.kaynak_soru ? `<div class="ds-kaynaklar">
-      <div class="ds-kucuk ds-soluk">Bu kayıt şu sorudan türedi:</div>
-      <div class="ds-kaynak-satir">${ikon('question')}
-        <a href="sorular.html?soru=${kacir(k.kaynak_soru.id)}">${kacir(k.kaynak_soru.metin)}</a></div>
     </div>` : ''}
 
     ${k.red_gerekcesi ? uyariKutu(`Red gerekçesi: ${k.red_gerekcesi}`) : ''}
@@ -219,6 +220,13 @@ async function yenile() {
   }, { mesaj: 'Etiketler yüklenemedi.' });
 
   await yenile();
+
+  const ilkArama = param('arama');
+  if (ilkArama) {
+    filtre.arama = ilkArama;
+    $('#f-arama').value = ilkArama;
+    uygula();
+  }
 
   $('#f-arama').addEventListener('input', e => { filtre.arama = e.target.value; uygula(); });
   $('#f-durum').addEventListener('change', e => { filtre.durum = e.target.value; uygula(); });

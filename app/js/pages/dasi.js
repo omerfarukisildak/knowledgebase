@@ -6,16 +6,17 @@
 import { iskeletKur, sayaclariYenile, pwaKur, mevcutKullanici } from '../app-shell.js';
 import {
   getEtiketler, getSirketler, oneriEtiketler, postSoru, getSoru,
-  degerlendirCevap, postDerinArastirma, postGeribildirim, postFlag,
-  getKBKayitlari, postKBOnerisi, dogrulaCevap
+  degerlendirCevap, postDerinArastirma,
+  getKBKayitlari, dogrulaCevap, getSorular
 } from '../api-client.js';
-import { Dasi, medyaYaz } from '../dasi.js';
-import { GIZLILIK_SINIFLARI, UYGULAMA, DASI_ASSETLERI } from '../config.js';
+import { Dasi, medyaYaz, birTurBekle } from '../dasi.js';
+import { GIZLILIK_SINIFLARI, UYGULAMA, DASI_ASSETLERI, KAYNAK_TERCIHLERI,
+         BASLANGIC_SORULARI, KESIF_BAGLANTILARI } from '../config.js';
 import { ikon } from '../ikonlar.js';
 import {
   $, $$, html, kacir, kisalt, rozet, verifiedRozet, etiketler as etiketlerHTML,
-  gizlilikRozet, maskeliNot, toast, guvenli, butonlaCalis, metinSor, onayla, modal,
-  tarihSaat, bilgiKutu
+  gizlilikRozet, maskeliNot, toast, guvenli, butonlaCalis, onayla, modal,
+  tarihSaat, bilgiKutu, acilirYap, daktilo
 } from '../ui.js';
 
 let dasi;
@@ -30,20 +31,33 @@ let oneriZamanlayici = null;
 // gelince düzeliyordu. Nesil değiştiyse geç gelen yanıt yazılmaz.
 let oneriNesli = 0;
 
-// Hızlı aksiyon chip'leri — referans tasarımdaki 5 chip + 6. kart (Bilgi Bankası).
-// Her chip'in GÖRÜNÜR bir etkisi olmalı; yalnızca odak veren chip "çalışmıyor"
-// izlenimi verir (denetimde tespit edildi, bkz. NOTLAR.md V26).
-const HIZLI_AKSIYONLAR = [
-  { ad: 'Mevzuat sor',         ikon: 'scale',    renk: 'i-mavi',
-    metin: 'Mevzuat sorusu: ', ipucu: 'Genel mevzuat sorusu yaz — şirket seçmene gerek yok.' },
-  { ad: 'Şirket hakkında sor', ikon: 'building', renk: 'i-yesil',
-    metin: '', sirketAc: true, ipucu: 'Önce şirketi seç, sonra sorunu yaz.' },
-  { ad: 'Nasıl yapılır?',      ikon: 'bolt',     renk: 'i-mor',
-    metin: 'Nasıl yapılır: ',  ipucu: 'Süreç/operasyon sorusu.' },
-  { ad: 'Mevzuat bülteni',     ikon: 'receipt',  renk: 'i-turuncu', yol: 'bulten.html' },
-  { ad: 'Derin araştırma',     ikon: 'search',   renk: 'i-mavi',    derin: true },
-  { ad: 'Bilgi Bankası',       ikon: 'book',     renk: 'i-yesil',   yol: 'bilgi-bankasi.html' }
+// Karşılama satırı — V27'de yeniden kurgulandı.
+//
+// ÖNCEKİ HÂL: aynı görünen 6 chip, dört farklı iş yapıyordu — ikisi kutuya ön ek
+// yazıyor ("Mevzuat sorusu: "), biri şirket seçicisini açıyor, ikisi SAYFA
+// DEĞİŞTİRİYOR (sidebar'da zaten var olan hedeflere), biri de soru yoksa hata
+// toast'u atan bir MOD'du. Aynı form aynı vaadi verir; kullanıcı ilk chip'te
+// "kutuya metin geliyor" öğrenip dördüncüde sayfadan çıkıyordu.
+//
+// YENİ HÂL — işleve göre üç ayrı yer:
+//   1. Bu satır: yalnızca TAM SORU başlatıcıları (hepsi aynı şeyi yapar).
+//   2. Soru kutusu araç çubuğu: Derin Araştırma artık bir TOGGLE (aşağıda).
+//      Şirket/etiket/kaynak seçicileri zaten orada — "Şirket hakkında sor"
+//      chip'i o seçicinin tekrarı olduğu için kaldırıldı.
+//   3. Öneri kartlarının altı: navigasyon, chip değil DÜZ BAĞLANTI.
+//
+// Başlatıcı ikonları sıraya göre dağıtılır; metin gerçek sorudan gelir.
+const BASLATICI_IKONLARI = [
+  { ikon: 'scale',  renk: 'i-mavi' },
+  { ikon: 'bolt',   renk: 'i-mor' },
+  { ikon: 'shield', renk: 'i-yesil' }
 ];
+const BASLATICI_SAYISI = 3;
+
+/** Derin Araştırma modu açık mı — gönder'e basılınca cevaba zincirlenir. */
+let derinMod = false;
+/** Karşılama satırındaki başlatıcı soruların metinleri (tıklamada okunur). */
+let baslaticilar = [];
 
 const ONERI_IKONLARI = ['mavi', 'yesil', 'mor', 'turuncu'];
 const ONERI_SVG = ['calc', 'calendar', 'receipt', 'umbrella'];
@@ -66,18 +80,79 @@ function heroHTML(kullanici) {
   </section>`;
 }
 
-function girisHTML() {
-  // Etiket bir <span>'e sarılır: chip'ler satırı eşit bölüştüğünde uzun
-  // etiketlerin taşmadan kısaltılabilmesi için gerekli.
-  const chipler = HIZLI_AKSIYONLAR.map((a, i) => {
-    const ic = `${ikon(a.ikon)}<span class="ds-chip-ad">${kacir(a.ad)}</span>`;
-    const baslik = kacir(a.ipucu || a.ad);
-    return a.yol
-      ? `<a class="ds-chip ${a.renk}" href="${a.yol}" title="${baslik}">${ic}</a>`
-      : `<button class="ds-chip ${a.renk}" data-hizli="${i}" title="${baslik}">${ic}</button>`;
-  }).join('');
+/**
+ * Başlatıcı soruları toplar. Sıra kasıtlı:
+ *   1. Kullanıcının EN SON kendi sorusu. Hero'da "Hadi kaldığın yerden devam
+ *      et" yazıyor ama bugüne kadar bunu karşılayan hiçbir şey yoktu.
+ *   2. Şirketten bağımsız (herkese uyan) gerçek sorular — sistemde varsa.
+ *   3. Yetmezse config'teki yedek havuz.
+ * Metinler tekilleştirilir; aynı soru iki slotta görünmez. Veri gelmezse satır
+ * sessizce yedek havuza düşer — karşılama ekranı hata toast'u atmamalı.
+ */
+async function baslaticiGetir() {
+  const secim = [];
+  const gorulen = new Set();
+  const ekle = (metin, tip) => {
+    const t = (metin || '').trim();
+    const anahtar = t.toLocaleLowerCase('tr');
+    if (!t || gorulen.has(anahtar) || secim.length >= BASLATICI_SAYISI) return;
+    gorulen.add(anahtar);
+    secim.push({ metin: t, tip });
+  };
 
-  return `<div class="ds-chipler">${chipler}</div>
+  try {
+    const ben = mevcutKullanici();
+    const [benimkiler, hepsi] = await Promise.all([
+      ben ? getSorular({ soran_id: ben.id }) : [],
+      getSorular()
+    ]);
+    // En son sorulan başa: liste tarih sırasını garanti etmiyor, kendimiz sıralarız.
+    const yeniden = l => [...l].sort((a, b) =>
+      String(b.created_at || '').localeCompare(String(a.created_at || '')));
+
+    const sonum = yeniden(benimkiler)[0];
+    if (sonum) ekle(sonum.metin, 'devam');
+    // Şirkete bağlı sorular başlatıcı olamaz: tıklayan kullanıcı o şirketi
+    // seçmemiş olabilir, soru bağlamsız kalır.
+    for (const q of yeniden(hepsi).filter(q => !q.sirket_id)) ekle(q.metin, 'sik');
+  } catch { /* yedek havuz aşağıda devreye giriyor */ }
+
+  for (const q of BASLANGIC_SORULARI) ekle(q, 'havuz');
+  return secim;
+}
+
+/**
+ * Karşılama satırı: hepsi AYNI şeyi yapan başlatıcılar. Tıklanınca soru
+ * kutusuna tam soru düşer — ön ek değil. Metin iki satıra kırpılır, tamamı
+ * title'da durur.
+ */
+function baslaticilarHTML(liste) {
+  return liste.map((b, i) => {
+    const g = BASLATICI_IKONLARI[i % BASLATICI_IKONLARI.length];
+    const etiket = b.tip === 'devam' ? 'Kaldığın yerden' : 'Bunu sor';
+    const ikonAdi = b.tip === 'devam' ? 'refresh' : g.ikon;
+    return `<button class="ds-baslatici ${g.renk}" data-baslatici="${i}"
+      title="${kacir(b.metin)}">
+      <span class="ds-baslatici-ikon">${ikon(ikonAdi)}</span>
+      <span class="ds-baslatici-govde">
+        <span class="ds-baslatici-etiket">${kacir(etiket)}</span>
+        <span class="ds-baslatici-metin">${kacir(b.metin)}</span>
+      </span>
+    </button>`;
+  }).join('');
+}
+
+function kesifHTML() {
+  return `<nav class="ds-kesif" aria-label="Keşfet">
+    ${KESIF_BAGLANTILARI.map(k => `<a class="ds-kesif-bag" href="${k.yol}">
+      ${ikon(k.ikon)}<span>${kacir(k.ad)}</span>${ikon('arrow')}</a>`).join('')}
+  </nav>`;
+}
+
+function girisHTML() {
+  // Satır async doluyor (gerçek sorular servisten geliyor); yer tutucu boş
+  // kalıyor ki hero ile kutu arasındaki boşluk oynamasın.
+  return `<div class="ds-chipler" id="baslatici-satiri"></div>
   <form class="ds-giris" id="soru-form" autocomplete="off">
     <textarea class="ds-giris-alan" id="soru-metin" rows="3"
       placeholder="${kacir(UYGULAMA.asistanAdi)}'ye bir şey sor..."
@@ -86,31 +161,38 @@ function girisHTML() {
       <button type="button" class="ds-ekle-btn" data-gizlilik
         title="Gizlilik sınıfı seç (KVKK)">${ikon('plus')}</button>
 
-      <label class="ds-secici" id="sec-sirket">
+      <div class="ds-secici" id="sec-sirket">
         ${ikon('building')}
         <select id="soru-sirket" aria-label="Şirket seç">
           <option value="">Şirket Seç</option>
         </select>
-      </label>
+      </div>
 
-      <label class="ds-secici" id="sec-etiket">
+      <div class="ds-secici" id="sec-etiket">
         ${ikon('tag')}
         <select id="soru-etiket" aria-label="Etiket seç">
           <option value="">Etiket Seç</option>
         </select>
-      </label>
+      </div>
 
       <span class="ds-giris-ayirici" aria-hidden="true"></span>
 
-      <label class="ds-secici" id="sec-kaynak">
+      <!-- Derin Araştırma bir MOD, aksiyon değil: kapsam seçicilerinin yanında,
+           durumu görünür bir toggle olarak duruyor. Eskiden karşılama satırında
+           bir chip'ti ve soru sorulmadan tıklanınca yalnızca hata veriyordu. -->
+      <button type="button" class="ds-mod-btn" id="derin-mod"
+        aria-pressed="false"
+        title="Açıkken sorun güvenilir kaynaklarda derinlemesine araştırılır — cevap daha uzun sürer.">
+        ${ikon('search')}<span>Derin araştırma</span></button>
+
+      <div class="ds-secici" id="sec-kaynak">
         ${ikon('shield')}
         <select id="soru-kaynak" aria-label="Kaynak tercihi">
-          <option value="resmi_mevzuat">Kaynak: Resmi Mevzuat</option>
-          <option value="kurum_duyurusu">Kaynak: Kurum Duyurusu</option>
-          <option value="ictihat">Kaynak: İçtihat</option>
-          <option value="tum_kaynaklar">Kaynak: Tüm Kaynaklar</option>
+          ${KAYNAK_TERCIHLERI.map(k => `<option value="${k.id}"
+            data-kisa="${kacir(k.ad)}" data-aciklama="${kacir(k.aciklama)}"
+            data-ikon="${k.ikon}">Kaynak: ${kacir(k.ad)}</option>`).join('')}
         </select>
-      </label>
+      </div>
 
       <button type="submit" class="ds-giris-gonder" id="gonder-btn"
         aria-label="Soruyu gönder" disabled>${ikon('send')}</button>
@@ -183,6 +265,18 @@ function sohbetAlaniGetir() {
 }
 
 /**
+ * Yeni gelen balonun ÜST kenarını sohbet görünümünün başlangıcına taşır.
+ * `block: nearest` uzun cevaplarda yalnızca balonun sonunu görünür yapıyor ve
+ * kullanıcı cevabı okumak için yukarı dönmek zorunda kalıyordu.
+ */
+function mesajBasinaKaydir(el) {
+  if (!el) return;
+  requestAnimationFrame(() => el.scrollIntoView({
+    behavior: 'smooth', block: 'start', inline: 'nearest'
+  }));
+}
+
+/**
  * Her soru kendi bloğunda tutulur. Bir cevap güncellendiğinde YALNIZCA o blok
  * yeniden çizilir — önceki sorular sohbette kalır.
  * (Önceki hâlde tüm sohbet siliniyordu, bkz. NOTLAR.md V26.)
@@ -206,17 +300,16 @@ function kullaniciMesaji(metin, meta = '') {
     </div></div>`;
 }
 
-function dasiMesaji(icerik, { sinif = '', id = '', buyukAvatar = false } = {}) {
+function dasiMesaji(icerik, { sinif = '', id = '' } = {}) {
   return `<div class="ds-mesaj ds-mesaj-dasi" ${id ? `id="${id}"` : ''}>
-    <div class="ds-mesaj-avatar ${buyukAvatar ? 'ds-avatar-buyuk' : ''}">
-      <img src="${dasi.gorsel()}" alt="Dasi"></div>
+    <div class="ds-mesaj-avatar"><img src="${dasi.gorsel()}" alt="Dasi"></div>
     <div class="ds-balon ${sinif}">${icerik}</div>
   </div>`;
 }
 
 function yaziyorMesaji() {
   return dasiMesaji('<span class="ds-yaziyor"><span></span><span></span><span></span></span>',
-    { id: 'yaziyor', buyukAvatar: true });
+    { id: 'yaziyor' });
 }
 
 /**
@@ -232,6 +325,12 @@ function yaziyorMesaji() {
  * önce bir uyarı balonu ekleniyor, animasyonun cevabın kendisine binmesi gerek.
  * Videosu olmayan state'lerde medyaYaz sessizce PNG'ye düşer.
  */
+/** Bloktaki SON Dasi balonunun metnini daktiloyla açar. */
+function sonBalonuDaktiloEt(blok) {
+  const metinler = blok.querySelectorAll('.ds-mesaj-dasi .ds-balon-metin');
+  daktilo(metinler[metinler.length - 1]);
+}
+
 function cevapAvatariCanlandir(blok, durum) {
   const avatarlar = blok.querySelectorAll('.ds-mesaj-dasi .ds-mesaj-avatar');
   const avatar = avatarlar[avatarlar.length - 1];
@@ -240,8 +339,8 @@ function cevapAvatariCanlandir(blok, durum) {
 
 function yaziyorAvatariCanlandir(kap, durum) {
   const avatar = kap.querySelector('#yaziyor .ds-mesaj-avatar');
-  if (!avatar) return;
-  medyaYaz(avatar, DASI_ASSETLERI[durum], durum);
+  if (!avatar) return null;
+  return medyaYaz(avatar, DASI_ASSETLERI[durum], durum);
 }
 
 /** Bir cevabı sohbet balonu olarak çizer — aksiyon butonlarıyla. */
@@ -279,31 +378,34 @@ function cevapBalonu(cevap, soru) {
     : '';
 
   // Aksiyonlar
+  // Sohbette YALNIZCA akışı ilerleten eylemler durur. Beğeni/beğenmeme ve
+  // raporlama içerik yönetişimi işleri — onların yeri Sorular ekranı; burada
+  // her cevabın altına altı düğme koymak asıl kararı (çözüldü mü?) boğuyordu.
   const aksiyonlar = [];
   if (bulunamadi) {
     aksiyonlar.push(`<button class="ds-btn birincil kucuk" data-derin="${soru.id}">${ikon('search')}Derin Araştırma yap</button>`);
-    aksiyonlar.push(`<button class="ds-btn kucuk" data-eskale="${cevap.id}">${ikon('inbox')}Uzmana yönlendir</button>`);
-  } else if (!cevap.degerlendirme) {
-    aksiyonlar.push(`<button class="ds-btn olumlu kucuk" data-yeterli="${cevap.id}">${ikon('check')}Yeterli</button>`);
-    aksiyonlar.push(`<button class="ds-btn olumsuz kucuk" data-yetersiz="${cevap.id}">${ikon('x')}Yetersiz</button>`);
+    aksiyonlar.push(`<button class="ds-btn kucuk" data-eskale="${cevap.id}">${ikon('inbox')}Uzmana sor</button>`);
   }
-  // PRD §4.4: verified olsun olmasın her cevaba onay/red
-  // Geribildirim sayaçları ve kullanıcının kendi işareti görünür olmalı —
-  // yalnızca toast göstermek "kaydedildi mi?" sorusunu havada bırakıyordu.
-  const gb = cevap.geribildirimler || [];
-  const gbOnay = gb.filter(g => g.deger === 'onay').length;
-  const gbRed = gb.filter(g => g.deger === 'red').length;
-  const benimId = mevcutKullanici()?.id;
-  const benim = gb.find(g => g.kullanici_id === benimId)?.deger || null;
-  aksiyonlar.push(`<button class="ds-btn kucuk ${benim === 'onay' ? 'olumlu' : 'sade'}"
-    data-gb-onay="${cevap.id}" title="Cevabı onayla">${ikon('thumbup')}${gbOnay || ''}</button>`);
-  aksiyonlar.push(`<button class="ds-btn kucuk ${benim === 'red' ? 'olumsuz' : 'sade'}"
-    data-gb-red="${cevap.id}" title="Cevabı reddet">${ikon('thumbdown')}${gbRed || ''}</button>`);
   // FR-7: Bilgi Uzmanı AI cevabını verified'a yükseltir
   if (!cevap.verified && !uzman && mevcutKullanici()?.rol === 'bilgi_uzmani') {
     aksiyonlar.push(`<button class="ds-btn kucuk" data-dogrula="${cevap.id}">${ikon('verify')}Doğrulanmış yap</button>`);
   }
-  aksiyonlar.push(`<button class="ds-btn sade kucuk" data-flag-cevap="${cevap.id}" title="Bu bilgiyi raporla">${ikon('flag')}</button>`);
+
+  /* Değerlendirme bloğu — cevabın kalitesini puanlatmak yerine kullanıcıya ne
+     olacağını soruyor:
+       "Yeterli"  → "Çözüldü"    : sonucu söylüyor, üstelik uygulamanın kendi
+                                   durum diliyle aynı (soru 'cozuldu' oluyor,
+                                   rozet de "Çözüldü" yazıyor).
+       "Yetersiz" → "Uzmana sor" : Dasi'ye not vermek yerine sıradaki adımı
+                                   söylüyor; zaten yaptığı iş de bu. */
+  const degerlendirme = (!bulunamadi && !cevap.degerlendirme) ? `
+    <div class="ds-cevap-karar">
+      <span class="ds-cevap-karar-soru">Bu cevap işini gördü mü?</span>
+      <span class="ds-cevap-karar-btnler">
+        <button class="ds-karar-btn olumlu" data-yeterli="${cevap.id}">${ikon('check')}Çözüldü</button>
+        <button class="ds-karar-btn" data-yetersiz="${cevap.id}">${ikon('inbox')}Uzmana sor</button>
+      </span>
+    </div>` : '';
 
   return dasiMesaji(`
     <div class="ds-satiraralik" style="margin-bottom:8px">
@@ -313,8 +415,9 @@ function cevapBalonu(cevap, soru) {
     <div class="ds-balon-metin">${kacir(cevap.metin)}</div>
     ${maskeliNot(cevap.maskeli)}
     ${kaynaklar}${uyarilar}
-    <div class="ds-satir-aksiyon">${aksiyonlar.join('')}</div>`,
-    { sinif: bulunamadi ? 'uyari' : '', buyukAvatar: true });
+    ${aksiyonlar.length ? `<div class="ds-satir-aksiyon">${aksiyonlar.join('')}</div>` : ''}
+    ${degerlendirme}`,
+    { sinif: bulunamadi ? 'uyari' : '' });
 }
 
 /* ═══ Akış ════════════════════════════════════════════════════════════════ */
@@ -346,22 +449,45 @@ async function soruGonder(metin) {
   // Cevaba bırakılınca giriş kutusu araştırma boyunca dolu ve yüksek kalıyor,
   // cevap gelince bir anda kısalıp sohbet alanını sıçratıyordu.
   formSifirla();
-  gecici.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  mesajBasinaKaydir(gecici.firstElementChild);
 
-  const sonuc = await guvenli(() => postSoru({
-    metin,
-    sirket_id: sirketId,
-    tag_id: etiketIdleri,
-    gizlilik_sinifi: gizlilik,
-    kaynak_tercihi: kaynak
-  }), { mesaj: 'Soru gönderilemedi.' });
+  // Mock servis ağa hiç çıkmadığı için çevrimdışıyken de başarılı dönüyordu;
+  // gerçek davranışı taklit etmek üzere bağlantı burada kontrol ediliyor.
+  // Gerçek API'ye geçildiğinde bu kontrol zararsız bir ön eleme olarak kalır.
+  const sonuc = navigator.onLine
+    ? await guvenli(() => postSoru({
+        metin,
+        sirket_id: sirketId,
+        tag_id: etiketIdleri,
+        gizlilik_sinifi: gizlilik,
+        kaynak_tercihi: kaynak
+      }), { mesaj: 'Soru gönderilemedi.' })
+    : null;
 
   gecici.querySelector('#yaziyor')?.remove();
 
   if (!sonuc) {
-    dasi.gec('error');
-    gecici.insertAdjacentHTML('beforeend',
-      dasiMesaji(`<div class="ds-balon-metin">${kacir(dasi.mesaj('error'))}</div>`, { sinif: 'hata' }));
+    // Ağ sorunu ile sunucu hatasını ayırıyoruz: "tekrar dene" demek yerine
+    // kullanıcıya neyi kontrol edeceğini söylemek gerekiyor.
+    const hataMetni = navigator.onLine
+      ? dasi.mesaj('error')
+      : 'Bağlantı kurulamadı. İnternet bağlantını kontrol edip tekrar dene.';
+    dasi.gec('error', { mesaj: hataMetni });
+
+    // Diğer akışlardaki ritim: önce Dasi'nin tepkisi görülür, sonra sözü gelir.
+    gecici.insertAdjacentHTML('beforeend', yaziyorMesaji());
+    const hataMedya = yaziyorAvatariCanlandir(gecici, 'error');
+    mesajBasinaKaydir(gecici.lastElementChild);
+    await birTurBekle(hataMedya);
+    gecici.querySelector('#yaziyor')?.remove();
+
+    gecici.insertAdjacentHTML('beforeend', dasiMesaji(
+      `<div class="ds-balon-metin">${kacir(hataMetni)}</div>
+       <div class="ds-satir-aksiyon">
+         <button class="ds-btn kucuk" data-tekrar-dene="${kacir(metin)}">${ikon('refresh')}Tekrar dene</button>
+       </div>`, { sinif: 'hata' }));
+    sonBalonuDaktiloEt(gecici);
+    mesajBasinaKaydir(gecici.lastElementChild);
     return;
   }
 
@@ -379,10 +505,29 @@ async function soruGonder(metin) {
   }
   gecici.insertAdjacentHTML('beforeend', cevapBalonu(cevap, sonuc));
   cevapAvatariCanlandir(gecici, bulunamadi ? 'not-found' : 'answering');
-  gecici.lastElementChild.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  sonBalonuDaktiloEt(gecici);
+  mesajBasinaKaydir(gecici.lastElementChild);
   sayaclariYenile();
+
+  // Derin araştırma modu açıksa cevaba zincirlenir: hızlı cevap gösterilir,
+  // hemen ardından derin araştırma aynı bloğa eklenir. Mod tek seferliktir —
+  // pahalı bir işlem, kullanıcı bir sonraki soruda farkında olmadan tetiklememeli.
+  if (derinMod) {
+    derinModuKapat();
+    await derinArastirmaYap(sonuc.id, null);
+    return;
+  }
+
   // 14 §5: cevap sunulduktan sonra Dasi yeniden dinlemeye döner
   setTimeout(() => { if (dasi.durum === 'answering') dasi.gec('listening', { mesaj: null }); }, 2200);
+}
+
+function derinModuKapat() {
+  derinMod = false;
+  const btn = $('#derin-mod');
+  if (!btn) return;
+  btn.classList.remove('acik');
+  btn.setAttribute('aria-pressed', 'false');
 }
 
 /**
@@ -398,7 +543,7 @@ async function soruyuYenidenCiz(soruId = aktifSoru?.id) {
   const blok = soruBlokGetir(soruId);
   blok.innerHTML = kullaniciMesaji(guncel.metin) +
     guncel.cevaplar.map(c => cevapBalonu(c, guncel)).join('');
-  blok.lastElementChild?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  mesajBasinaKaydir(blok.lastElementChild);
 }
 
 function formSifirla() {
@@ -412,6 +557,81 @@ function formSifirla() {
   oneriNesli++;
   $('#etiket-onerileri').classList.add('ds-gizle');
   etiketSeciciGuncelle();
+}
+
+/**
+ * Etiket seçme modalı — çoklu seçim, renkli ızgara.
+ *
+ * Neden ayrı: acilirYap tek değerli bir <select> aynası; etiketlerde ise
+ * birden fazla seçim var ve seçim durumu sayfadaki seciliEtiketler dizisinde
+ * duruyor. Bileşeni çoklu seçime zorlamak yerine tetiği ondan alıp ('ozel'
+ * kipi) listeyi burada kuruyoruz.
+ *
+ * Renkler Sorular ekranıyla AYNI kuraldan geliyor: etiketin havuzdaki sırası
+ * mod 8. Böylece bir etiket uygulamanın her yerinde aynı renkte görünüyor.
+ */
+function etiketModaliAc() {
+  const m = modal({
+    baslik: 'Etiket seç',
+    genislik: '820px',
+    sinif: 'ds-modal-secim ds-modal-etiket',
+    govde: `<div class="ds-secim-arama">
+              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true" stroke="currentColor"
+                stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+              <input class="ds-secim-ara" type="text" autocomplete="off"
+                placeholder="Etiket ara…" aria-label="Etiket ara">
+            </div>
+            <div class="ds-secim-sayac" aria-live="polite"></div>
+            <div class="ds-etiket-izgara" role="listbox" aria-multiselectable="true"></div>`
+  });
+
+  const ara   = m.el.querySelector('.ds-secim-ara');
+  const sayac = m.el.querySelector('.ds-secim-sayac');
+  const izgara = m.el.querySelector('.ds-etiket-izgara');
+
+  const ciz = () => {
+    const q = ara.value.trim().toLocaleLowerCase('tr-TR');
+    const liste = tumEtiketler.filter(t => !q || t.ad.toLocaleLowerCase('tr-TR').includes(q));
+    izgara.innerHTML = liste.length ? liste.map(t => {
+      const sira = Math.max(0, tumEtiketler.findIndex(x => x.id === t.id));
+      const secili = seciliEtiketler.some(x => x.id === t.id);
+      return `<button type="button" role="option" aria-selected="${secili}"
+        class="ds-etiket-sec ds-etiket-renk-${sira % 8}${secili ? ' secili' : ''}"
+        data-etiket="${kacir(t.id)}">
+        <span>${kacir(t.ad)}</span>
+        ${secili ? ikon('check') : ''}
+      </button>`;
+    }).join('') : `<div class="ds-secim-bos">
+        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true" stroke="currentColor"
+          stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <p>Eşleşen etiket yok</p><span>Arama terimini kısaltmayı dene.</span>
+      </div>`;
+    sayac.textContent = seciliEtiketler.length ? `${seciliEtiketler.length} seçili` : '';
+    sayac.hidden = !seciliEtiketler.length;
+  };
+  ciz();
+
+  ara.addEventListener('input', ciz);
+
+  // Modal AÇIK KALIR: çoklu seçimde her tıklamada kapanmak akışı bozuyor.
+  izgara.addEventListener('click', e => {
+    const btn = e.target.closest('[data-etiket]');
+    if (!btn) return;
+    const id = btn.dataset.etiket;
+    const idx = seciliEtiketler.findIndex(x => x.id === id);
+    if (idx >= 0) seciliEtiketler.splice(idx, 1);
+    else {
+      const t = tumEtiketler.find(x => x.id === id);
+      if (t) seciliEtiketler.push(t);
+    }
+    etiketSeciciGuncelle();
+    etiketOnerileriniGoster($('#soru-metin').value);   // öneri satırındaki tikler de güncellensin
+    ciz();
+  });
+
+  return m;
 }
 
 function etiketSeciciGuncelle() {
@@ -499,46 +719,33 @@ function olaylariBagla() {
 
   $('[data-gizlilik]').addEventListener('click', gizlilikSecimiAc);
 
+  // Derin Araştırma modu. Sorudan ÖNCE açılabilir — eski chip'in "önce bir soru
+  // sor" hatası böylece tamamen ortadan kalkıyor.
+  const derinBtn = $('#derin-mod');
+  derinBtn.addEventListener('click', () => {
+    derinMod = !derinMod;
+    derinBtn.classList.toggle('acik', derinMod);
+    derinBtn.setAttribute('aria-pressed', String(derinMod));
+    toast(derinMod
+      ? 'Derin araştırma açık — cevap güvenilir kaynaklarda ayrıca araştırılacak.'
+      : 'Derin araştırma kapandı.');
+    metinEl.focus({ preventScroll: true });
+  });
+
   // Tüm delege edilmiş tıklamalar
   document.addEventListener('click', async e => {
     const t = e.target;
 
-    // Hızlı aksiyon chip'i
-    const hizli = t.closest('[data-hizli]');
-    if (hizli) {
-      const a = HIZLI_AKSIYONLAR[+hizli.dataset.hizli];
-
-      if (a.derin) {
-        if (!aktifSoru) {
-          toast('Derin Araştırma için önce bir soru sor.', 'hata');
-          metinEl.focus({ preventScroll: true });
-          return;
-        }
-        return derinArastirmaYap(aktifSoru.id, hizli);
-      }
-
-      // "Şirket hakkında sor": şirket seçicisini gerçekten aç. Önceki hâlde
-      // odak hemen textarea'ya geri alınıyordu, yani chip hiçbir şey yapmıyordu.
-      if (a.sirketAc) {
-        const sel = $('#soru-sirket');
-        sel.focus();
-        // Chrome/Edge: açılır listeyi programatik olarak aç
-        if (typeof sel.showPicker === 'function') {
-          try { sel.showPicker(); } catch (e) { /* desteklenmiyorsa odak yeterli */ }
-        }
-        $('#sec-sirket').classList.add('vurgu');
-        setTimeout(() => $('#sec-sirket')?.classList.remove('vurgu'), 1600);
-        toast(a.ipucu);
-        return;   // odağı textarea'ya ÇALMA
-      }
-
-      if (a.metin) {
-        metinEl.value = a.metin;
-        metinEl.focus({ preventScroll: true });
-        metinEl.setSelectionRange(a.metin.length, a.metin.length);
-        metinEl.dispatchEvent(new Event('input', { bubbles: true }));
-        if (a.ipucu) toast(a.ipucu);
-      }
+    // Başlatıcı soru: kutuya TAM soru düşer, imleç sonda, gönder butonu açılır.
+    // Kullanıcı ya olduğu gibi gönderir ya da üzerine yazarak düzenler.
+    const bas = t.closest('[data-baslatici]');
+    if (bas) {
+      const secilen = baslaticilar[+bas.dataset.baslatici];
+      if (!secilen) return;
+      metinEl.value = secilen.metin;
+      metinEl.focus({ preventScroll: true });
+      metinEl.setSelectionRange(secilen.metin.length, secilen.metin.length);
+      metinEl.dispatchEvent(new Event('input', { bubbles: true }));
       return;
     }
 
@@ -573,51 +780,94 @@ function olaylariBagla() {
         { mesaj: 'Değerlendirme kaydedilemedi.' });
       if (!r) return;
       dasi.gec('success');
-      toast('Soru çözüldü olarak işaretlendi.', 'olumlu');
-      await soruyuYenidenCiz(r.soru.id);
-      kbOnerisiSor(r.soru, r.cevap);
       sayaclariYenile();
+      // Önce blok yeniden çizilir (karar düğmeleri kalkar, "Çözüldü" rozeti
+      // gelir); kapanış mesajı ondan SONRA eklenir, yoksa yeniden çizim onu siler.
+      await soruyuYenidenCiz(r.soru.id);
+
+      // Eskalasyondaki ritmin aynısı: önce Dasi'nin tepki verdiği görülür,
+      // sonra sözü gelir. Toast kaldırıldı — aynı bilgiyi hem baloncukta hem
+      // köşede söylemek gereksiz tekrardı.
+      const blok = soruBlokGetir(r.soru.id);
+      blok.insertAdjacentHTML('beforeend', yaziyorMesaji());
+      const basariMedya = yaziyorAvatariCanlandir(blok, 'success');
+      mesajBasinaKaydir(blok.lastElementChild);
+      await birTurBekle(basariMedya);
+      blok.querySelector('#yaziyor')?.remove();
+
+      blok.insertAdjacentHTML('beforeend', dasiMesaji(
+        `<div class="ds-balon-metin">${kacir(dasi.mesaj('success'))} Başka bir konuda yardımcı olabilir miyim?</div>
+         <div class="ds-satir-aksiyon">
+           <button class="ds-btn kucuk" data-yeni-soru>${ikon('sparkle')}Yeni soru sor</button>
+         </div>`));
+      sonBalonuDaktiloEt(blok);
+      mesajBasinaKaydir(blok.lastElementChild);
     });
+
+    // Hata mesajındaki tekrar deneme: soruyu kutuya geri koyar. Doğrudan
+    // yeniden göndermiyoruz — gönderim sırasında şirket/etiket seçimi de
+    // temizlendiği için sessizce eksik bir istek gitmiş olurdu.
+    const tekrar = t.closest('[data-tekrar-dene]');
+    if (tekrar) {
+      const metinEl = $('#soru-metin');
+      metinEl.value = tekrar.dataset.tekrarDene;
+      metinEl.dispatchEvent(new Event('input', { bubbles: true }));
+      metinEl.focus();
+      metinEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      return;
+    }
+
+    // Kapanış mesajındaki davet: giriş kutusuna odaklan, kullanıcı aşağı
+    // inip kutuyu aramasın.
+    if (t.closest('[data-yeni-soru]')) {
+      const metin = $('#soru-metin');
+      metin.focus();
+      metin.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      return;
+    }
 
     // Yetersiz → eskalasyon
     const yetersiz = t.closest('[data-yetersiz]') || t.closest('[data-eskale]');
     if (yetersiz) return butonlaCalis(yetersiz, async () => {
       const cid = yetersiz.dataset.yetersiz || yetersiz.dataset.eskale;
-      const r = await guvenli(() => degerlendirCevap(cid, { yeterli: false }),
-        { mesaj: 'Eskalasyon yapılamadı.' });
-      if (!r) return;
+
+      // Yönlendirme anında önce Dasi'nin çalıştığı gösterilir, sonuç sonra
+      // söylenir — soru akışındaki thinking→cevap ritminin aynısı. Yazıyor
+      // göstergesi mevcut bloğa basılır; soru id'si henüz elimizde yok, o
+      // yüzden blok butonun kendisinden bulunuyor.
+      const calismaBlogu = yetersiz.closest('.ds-sohbet-blok');
       dasi.gec('expert-help');
+      let eskalasyonMedya = null;
+      if (calismaBlogu) {
+        calismaBlogu.insertAdjacentHTML('beforeend', yaziyorMesaji());
+        eskalasyonMedya = yaziyorAvatariCanlandir(calismaBlogu, 'expert-help');
+        mesajBasinaKaydir(calismaBlogu.lastElementChild);
+      }
+
+      // API 160 ms'de dönüyor; animasyon en az bir tam tur atsın diye beklemeyi
+      // UI tarafında uzatıyoruz. Süre klibin kendisinden okunuyor — sabit sayı
+      // yazınca video yenilendiğinde yarıda kesiliyordu. degerlendirCevap
+      // "Çözüldü" için de kullanıldığından gecikmeyi servise koymak yanlış olurdu.
+      const [r] = await Promise.all([
+        guvenli(() => degerlendirCevap(cid, { yeterli: false }),
+          { mesaj: 'Eskalasyon yapılamadı.' }),
+        birTurBekle(eskalasyonMedya)
+      ]);
+      calismaBlogu?.querySelector('#yaziyor')?.remove();
+      if (!r) return;
       await soruyuYenidenCiz(r.soru.id);
       const blok = soruBlokGetir(r.soru.id);
       blok.insertAdjacentHTML('beforeend', dasiMesaji(
         `<div class="ds-balon-metin">${kacir(dasi.mesaj('expert-help'))} Soru ortak eskalasyon havuzuna düştü — havuzdaki uzmanlardan biri (kişiye atanmadan) devralacak.</div>
          <div class="ds-satir-aksiyon"><a class="ds-btn kucuk" href="havuz.html">${ikon('inbox')}Havuzu gör</a></div>`));
-      blok.lastElementChild.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      sonBalonuDaktiloEt(blok);
+      mesajBasinaKaydir(blok.lastElementChild);
       sayaclariYenile();
     });
 
     // Derin Araştırma
     const derin = t.closest('[data-derin]');
     if (derin) return derinArastirmaYap(derin.dataset.derin, derin);
-
-    // Geribildirim onay/red
-    const gbOnay = t.closest('[data-gb-onay]');
-    const gbRed = t.closest('[data-gb-red]');
-    if (gbOnay || gbRed) {
-      const btn = gbOnay || gbRed;
-      return butonlaCalis(btn, async () => {
-        const r = await guvenli(() => postGeribildirim({
-          hedef_tip: 'cevap',
-          hedef_id: btn.dataset.gbOnay || btn.dataset.gbRed,
-          deger: gbOnay ? 'onay' : 'red'
-        }), { mesaj: 'Geribildirim kaydedilemedi.' });
-        if (!r) return;
-        toast(gbOnay ? 'Onay işareti kaydedildi.' : 'Red işareti kaydedildi.', 'olumlu');
-        // Sayaç ve aktif durum görünsün diye bloğu yeniden çiz
-        const blk = btn.closest('[data-soru-blok]');
-        if (blk) await soruyuYenidenCiz(blk.dataset.soruBlok);
-      });
-    }
 
     // FR-7 doğrulama
     const dogrula = t.closest('[data-dogrula]');
@@ -629,25 +879,6 @@ function olaylariBagla() {
       const blk = dogrula.closest('[data-soru-blok]');
       await soruyuYenidenCiz(blk?.dataset.soruBlok);
     });
-
-    // Flag
-    const flag = t.closest('[data-flag-cevap]');
-    if (flag) {
-      const gerekce = await metinSor({
-        baslik: 'Bu bilgiyi raporla',
-        aciklama: 'Bilginin güncelliğini yitirdiğini veya hatalı olduğunu düşünüyorsan gerekçeni yaz. Rapor, Bilgi Uzmanı havuzuna gider (kişiye değil).',
-        yerTutucu: 'Örn: SGK tavan tutarı 2026 için güncellenmiş olabilir.'
-      });
-      if (!gerekce) return;
-      const r = await guvenli(() => postFlag({
-        hedef_tip: 'cevap', hedef_id: flag.dataset.flagCevap, gerekce
-      }), { mesaj: 'Rapor oluşturulamadı.' });
-      if (r) {
-        toast('Rapor Bilgi Uzmanı havuzuna iletildi.', 'olumlu');
-        sayaclariYenile();
-      }
-      return;
-    }
   });
 }
 
@@ -658,7 +889,7 @@ async function derinArastirmaYap(soruId, btn) {
     `<div class="ds-balon-metin">${kacir(dasi.mesaj('deep-research'))}</div>
      <span class="ds-yaziyor"><span></span><span></span><span></span></span>`, { id: 'yaziyor' }));
   yaziyorAvatariCanlandir(blok, 'deep-research');
-  blok.lastElementChild.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  mesajBasinaKaydir(blok.lastElementChild);
 
   const cevap = await butonlaCalis(btn, () => guvenli(() => postDerinArastirma(soruId),
     { mesaj: 'Derin Araştırma tamamlanamadı.' }));
@@ -673,52 +904,13 @@ async function derinArastirmaYap(soruId, btn) {
   sayaclariYenile();
 }
 
-/** PRD §4.2 — çözülen sorunun KB'ye isteğe bağlı öneri olarak gönderilmesi */
-async function kbOnerisiSor(soru, cevap) {
-  const onay = await onayla({
-    baslik: 'Bilgi Bankası\'na eklensin mi?',
-    mesaj: 'Bu soru-cevabı kalıcı bir KB kaydı olarak önerebilirsin. Öneri, Bilgi Uzmanı havuzunun onay kuyruğuna gider — onaylanırsa sonraki sorularda kaynak olarak kullanılır.',
-    onayMetni: 'Öneri olarak gönder'
-  });
-  if (!onay) return;
-
-  const m = modal({
-    baslik: 'KB kaydı önerisi',
-    govde: `
-      <div class="ds-alan">
-        <label class="ds-etiket-yazi" for="kb-baslik">Başlık</label>
-        <input class="ds-girdi" id="kb-baslik" value="${kacir(soru.metin)}">
-      </div>
-      <div class="ds-alan">
-        <label class="ds-etiket-yazi" for="kb-icerik">İçerik</label>
-        <textarea class="ds-girdi" id="kb-icerik" rows="6">${kacir(cevap.metin)}</textarea>
-        <div class="ds-ipucu">Kişisel veri içeren içerik, kalıcı kayda maskelenmiş olarak yazılır (KVKK FR-KVKK-4).</div>
-      </div>`,
-    altBtnlar: `<button class="ds-btn" data-kapat>Vazgeç</button>
-      <button class="ds-btn birincil" data-kb-gonder>Onay kuyruğuna gönder</button>`
-  });
-
-  m.el.addEventListener('click', async e => {
-    if (!e.target.closest('[data-kb-gonder]')) return;
-    const r = await guvenli(() => postKBOnerisi({
-      soru_id: soru.id,
-      baslik: $('#kb-baslik', m.el).value,
-      icerik: $('#kb-icerik', m.el).value,
-      tag_id: soru.tag_id || [],
-      sirket_id: soru.sirket_id || null,
-      gizlilik_sinifi: soru.gizlilik_sinifi || 'genel'
-    }), { mesaj: 'KB önerisi gönderilemedi.' });
-    if (r) {
-      m.kapat();
-      toast('Öneri onay kuyruğuna gönderildi.', 'olumlu');
-      sayaclariYenile();
-    }
-  });
-}
-
 /* ═══ Başlangıç ═══════════════════════════════════════════════════════════ */
 
 (async function baslat() {
+  const gomulu = new URLSearchParams(location.search).get('gomulu') === '1';
+  document.body.dataset.sayfa = 'dasi';
+  if (gomulu) document.body.dataset.dasiGomulu = '1';
+
   const { kullanici, erisimYok } = await iskeletKur({ sayfaAdi: 'Dasi' });
   if (erisimYok) return;
   pwaKur();
@@ -726,8 +918,6 @@ async function kbOnerisiSor(soru, cevap) {
   // Bu ekran viewport'a sığdırılır (ilk açılışta kaydırma yok).
   // Ölçekleme CSS'te body[data-sayfa="dasi"] altındaki yükseklik kırılma
   // noktalarıyla yapılır — JS yalnızca işareti koyar.
-  document.body.dataset.sayfa = 'dasi';
-
   html('#ds-icerik', heroHTML(kullanici) + girisHTML() +
     '<div id="oneri-alani" style="margin-top:8px"></div>');
 
@@ -738,6 +928,19 @@ async function kbOnerisiSor(soru, cevap) {
     // animasyonu sohbetteki yazıyor göstergesinin avatarında — kullanıcı soru
     // sorduğunda gözü orada oluyor, hero zaten yukarı kayıp görünmez oluyor.
     videoDurumlari: ['idle', 'welcome', 'listening']
+  });
+
+  // Option'lar aşağıda ASYNC ekleniyor; bileşen select'i gözlemlediği için
+  // sonradan gelenler kendiliğinden listeye düşüyor, sıralama derdi yok.
+  //
+  // Şirket ve etiket modal kipinde: bu listeler zamanla yüzlerce kayda çıkacak,
+  // tetiğin altına açılan panel o boyutta kullanılmaz. Kaynak tercihi ise 4
+  // sabit seçenek — onun için modal fazla ağır kaçar, panel kalıyor.
+  acilirYap($('#soru-sirket'), { kip: 'modal', baslik: 'Şirket seç' });
+  acilirYap($('#soru-etiket'), { kip: 'ozel', acFn: etiketModaliAc });
+  acilirYap($('#soru-kaynak'), {
+    baslik: 'Cevap hangi kaynaklardan üretilsin?',
+    zenginSatir: true
   });
 
   // 14 §5: IDLE → WELCOME
@@ -760,9 +963,26 @@ async function kbOnerisiSor(soru, cevap) {
         `<option value="${kacir(t.id)}">${kacir(t.ad)}</option>`);
     }
 
-    html('#oneri-alani', await onerilerHTML());
+    html('#oneri-alani', await onerilerHTML() + kesifHTML());
   }, { mesaj: 'Sayfa verileri yüklenemedi.' });
 
+  // Başlatıcılar ayrı yükleniyor: gerçek sorular servisten geliyor ama satırın
+  // boş kalması karşılamayı bozmaz, o yüzden ana veri yüklemesini bekletmiyor.
+  baslaticilar = await baslaticiGetir();
+  html('#baslatici-satiri', baslaticilarHTML(baslaticilar));
+
   olaylariBagla();
+  // Gömülü sohbetten başka bir uygulama ekranı açılırsa küçük iframe içinde
+  // gezinmek yerine asıl pencere o ekrana geçer.
+  if (gomulu) {
+    document.addEventListener('click', e => {
+      const bag = e.target.closest('a[href]');
+      if (!bag || bag.target === '_blank') return;
+      const url = new URL(bag.href, location.href);
+      if (url.origin !== location.origin) return;
+      e.preventDefault();
+      window.parent.location.href = url.href;
+    });
+  }
   $('#soru-metin').focus({ preventScroll: true });
 })();

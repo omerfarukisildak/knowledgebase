@@ -24,34 +24,43 @@ export const UYGULAMA = {
 
 export const SIDEBAR = [
   {
-    baslik: 'ANA MENÜ',
+    // Herkesin gördüğü çekirdek. "Yeni Soru Sor" kaldırıldı: soru sorma
+    // deneyimi zaten Dasi üzerinden yürüyor, ikinci bir giriş kapısı menüyü
+    // şişiriyordu (yeni-soru.html duruyor, doğrudan bağlantıyla erişilebilir).
+    baslik: 'Ana',
     maddeler: [
-      { ad: 'Dasi',                 yol: 'dasi.html',          ikon: 'sparkle',  roller: ['operasyon', 'bilgi_uzmani', 'admin'] },
-      { ad: 'Ana Sayfa',            yol: 'ana-sayfa.html',     ikon: 'home',     roller: ['operasyon', 'bilgi_uzmani', 'admin'] },
-      { ad: 'Yeni Soru Sor',        yol: 'yeni-soru.html',     ikon: 'question', roller: ['operasyon', 'bilgi_uzmani', 'admin'] },
-      { ad: 'Sorular',              yol: 'sorular.html',       ikon: 'doc',      roller: ['operasyon', 'bilgi_uzmani', 'admin'] },
-      { ad: 'Eskalasyon Havuzu',    yol: 'havuz.html',         ikon: 'inbox',    roller: ['bilgi_uzmani', 'admin'], sayac: 'havuz',      saltOkur: ['admin'] },
-      { ad: 'Doğrulama Kuyruğu',    yol: 'dogrulama.html',     ikon: 'verify',   roller: ['bilgi_uzmani', 'admin'], sayac: 'dogrulama',  saltOkur: ['admin'] },
-      { ad: 'Raporlanan İçerikler', yol: 'raporlanan.html',    ikon: 'bell',     roller: ['bilgi_uzmani', 'admin'], sayac: 'raporlanan', saltOkur: ['admin'] }
+      { ad: 'Dasi',      yol: 'dasi.html',      ikon: 'sparkle', roller: ['operasyon', 'bilgi_uzmani', 'admin'] },
+      { ad: 'Ana Sayfa', yol: 'ana-sayfa.html', ikon: 'home',    roller: ['operasyon', 'bilgi_uzmani', 'admin'] },
+      { ad: 'Sorular',   yol: 'sorular.html',   ikon: 'doc',     roller: ['operasyon', 'bilgi_uzmani', 'admin'] }
     ]
   },
   {
-    baslik: 'İÇERİK YÖNETİMİ',
+    // Uzman/admin iş kuyrukları. Operasyon kullanıcısında bu grup hiç
+    // görünmez, dolayısıyla onun menüsü "Ana" ve "Bilgi"den ibaret kalır.
+    baslik: 'İş Akışı',
     maddeler: [
-      { ad: 'Bilgi Bankası',    yol: 'bilgi-bankasi.html', ikon: 'book',     roller: ['operasyon', 'bilgi_uzmani', 'admin'], saltOkur: ['operasyon'] },
-      { ad: 'Etiketler',        yol: 'etiketler.html',     ikon: 'tag',      roller: ['bilgi_uzmani', 'admin'] },
-      { ad: 'Şirketler',        yol: 'sirketler.html',     ikon: 'building', roller: ['operasyon', 'bilgi_uzmani', 'admin'] },
-      { ad: 'Know-how Notları', yol: 'know-how.html',      ikon: 'note',     roller: ['operasyon', 'bilgi_uzmani', 'admin'] },
-      { ad: 'Bülten',           yol: 'bulten.html',        ikon: 'mail',     roller: ['operasyon', 'bilgi_uzmani', 'admin'], sayac: 'bulten' }
+      { ad: 'Eskalasyon Havuzu',    yol: 'havuz.html',      ikon: 'inbox',  roller: ['bilgi_uzmani', 'admin'], sayac: 'havuz',      saltOkur: ['admin'] },
+      { ad: 'Doğrulama Kuyruğu',    yol: 'dogrulama.html',  ikon: 'verify', roller: ['bilgi_uzmani', 'admin'], sayac: 'dogrulama',  saltOkur: ['admin'] },
+      { ad: 'Raporlanan İçerikler', yol: 'raporlanan.html', ikon: 'bell',   roller: ['bilgi_uzmani', 'admin'], sayac: 'raporlanan', saltOkur: ['admin'] }
     ]
   },
   {
-    baslik: 'YÖNETİM',
+    baslik: 'Bilgi',
     maddeler: [
-      { ad: 'Kullanıcılar',      yol: 'kullanicilar.html', ikon: 'user',   roller: ['admin'] },
-      { ad: 'Roller ve Yetkiler', yol: 'roller.html',      ikon: 'roles',  roller: ['admin'] },
-      { ad: 'Ayarlar',           yol: 'ayarlar.html',      ikon: 'gear',   roller: ['admin'] },
-      { ad: 'Metrikler',         yol: 'metrikler.html',    ikon: 'chart',  roller: ['admin'] }
+      { ad: 'Bilgi Bankası', yol: 'bilgi-bankasi.html', ikon: 'book',     roller: ['operasyon', 'bilgi_uzmani', 'admin'], saltOkur: ['operasyon'] },
+      { ad: 'Şirketler',     yol: 'sirketler.html',     ikon: 'building', roller: ['operasyon', 'bilgi_uzmani', 'admin'] },
+      { ad: 'Know-how',      yol: 'know-how.html',      ikon: 'note',     roller: ['operasyon', 'bilgi_uzmani', 'admin'] },
+      { ad: 'Bülten',        yol: 'bulten.html',        ikon: 'mail',     roller: ['operasyon', 'bilgi_uzmani', 'admin'], sayac: 'bulten' },
+      { ad: 'Etiketler',     yol: 'etiketler.html',     ikon: 'tag',      roller: ['bilgi_uzmani', 'admin'] }
+    ]
+  },
+  {
+    baslik: 'Yönetim',
+    maddeler: [
+      { ad: 'Kullanıcılar',       yol: 'kullanicilar.html', ikon: 'user',  roller: ['admin'] },
+      { ad: 'Roller ve Yetkiler', yol: 'roller.html',       ikon: 'roles', roller: ['admin'] },
+      { ad: 'Ayarlar',            yol: 'ayarlar.html',      ikon: 'gear',  roller: ['admin'] },
+      { ad: 'Metrikler',          yol: 'metrikler.html',    ikon: 'chart', roller: ['admin'] }
     ]
   }
 ];
@@ -94,12 +103,51 @@ export const GIZLILIK_SINIFLARI = [
   { id: 'kisisel_veri', ad: 'Kişisel Veri İçerir',    aciklama: 'TC kimlik no, ad-soyad, maaş vb. içerir — referanslarken maskelenir' }
 ];
 
+// Kaynak tercihi — 03-veri-modeli-ve-mimari.md §4.
+// Oradaki öncelik kuralı: önce resmi mevzuat (A-B-D-E), sonra kurum duyurusu,
+// sonra içtihat (H), en son özel kaynak (J). Açıklamalar kullanıcıya bu sırayı
+// ve her kaynağın ne olduğunu anlatmak için burada tutuluyor — seçim ekranında
+// çıplak etiketler ("İçtihat") tek başına bir şey ifade etmiyordu.
+export const KAYNAK_TERCIHLERI = [
+  { id: 'resmi_mevzuat',  ad: 'Resmi Mevzuat',  ikon: 'scale',
+    aciklama: 'Kanun, yönetmelik ve tebliğ metinleri. En yüksek öncelik.' },
+  { id: 'kurum_duyurusu', ad: 'Kurum Duyurusu', ikon: 'bell',
+    aciklama: 'SGK, GİB gibi kurumların güncel duyuru ve genelgeleri.' },
+  { id: 'ictihat',        ad: 'İçtihat',        ikon: 'book',
+    aciklama: 'Yargı kararları. Yorum gerektiren durumlar için.' },
+  { id: 'tum_kaynaklar',  ad: 'Tüm Kaynaklar',  ikon: 'filter',
+    aciklama: 'Hepsi öncelik sırasıyla taranır: mevzuat → duyuru → içtihat.' }
+];
+
+// Dasi karşılama ekranındaki BAŞLANGIÇ SORULARI — boş sayfa problemi için.
+// Bunlar "Mevzuat sorusu: " gibi ön ekler DEĞİL; tıklanınca soru kutusuna
+// olduğu gibi düşen tam sorular. Kullanıcı tek tıkla gönderebilir.
+// Ekran bu havuzu yalnızca YEDEK olarak kullanır: sistemde şirketten bağımsız
+// gerçek sorular varsa onlar gösterilir (bkz. pages/dasi.js → baslaticiGetir).
+export const BASLANGIC_SORULARI = [
+  'Kıdem tazminatı hesabında yol ve yemek yardımı dikkate alınır mı?',
+  'İhbar öneli içinde yıllık izin kullandırılabilir mi?',
+  'Güvenlik kamerası kayıtlarını ne kadar süre saklayabiliriz?',
+  'Yabancı uyruklu çalışan için çalışma izni süreci nasıl işliyor?'
+];
+
+// Karşılama ekranının altındaki keşif bağlantıları. Sidebar'da zaten var olan
+// hedefler; burada pill/chip değil DÜZ BAĞLANTI olarak durur ki soru kutusunun
+// yanındaki aksiyonlarla karışmasın (bkz. NOTLAR.md — chip hiyerarşisi).
+export const KESIF_BAGLANTILARI = [
+  { ad: 'Bilgi Bankası\'nın tamamı', yol: 'bilgi-bankasi.html', ikon: 'book' },
+  { ad: 'Bugünün mevzuat bülteni',   yol: 'bulten.html',        ikon: 'receipt' }
+];
+
 // Dasi durum makinesi — 14-dasi-etkilesim-sistemi.md §2 ve §6
 // Asset yolları TEK YERDE: yeni animasyonlar geldiğinde yalnızca bu tablo değişir.
 //
 // Alanlar:
 //   gorsel — statik PNG. Her zaman zorunlu: video'nun poster'ı, video yoksa da
 //            gösterilen hâli, prefers-reduced-motion açıkken de bu kullanılır.
+//            Tek seferlik animasyon bittiğinde de buna dönülür — son video
+//            karesinde donup kalmaz. Tüm state'ler şimdilik aynı nötr görseli
+//            paylaşıyor; state'e özel görseller geldikçe ayrıştırılır.
 //   video  — opsiyonel. Dosya varsa oynatılır; yoksa veya açılamazsa sessizce
 //            gorsel'e düşülür (bkz. dasi.js → medyaYaz). Yani bir state'e video
 //            eklemek için tek yapılacak: dosyayı koyup buraya satırı yazmak.
@@ -117,16 +165,21 @@ export const DASI_ASSETLERI = {
   // medyaYaz aynı kaynağı görünce <video>'yu yeniden kurmuyor, dolayısıyla
   // açılıştaki idle→welcome→listening zinciri loop'u baştan başlatmadan,
   // kesintisiz akıyor. Yalnızca alttaki durum yazısı değişiyor.
-  idle:         { gorsel: 'assets/dasi/dasi-idle.png',      video: 'assets/dasi/dasi-idle.mp4', dongu: true, anahtar: 'siyah', mesaj: null },
-  welcome:      { gorsel: 'assets/dasi/dasi-welcome.png',   video: 'assets/dasi/dasi-idle.mp4', dongu: true, anahtar: 'siyah', mesaj: 'Merhaba, sana nasıl yardımcı olabilirim?' },
-  listening:    { gorsel: 'assets/dasi/dasi-listening.png', video: 'assets/dasi/dasi-idle.mp4', dongu: true, anahtar: 'siyah', mesaj: null },
-  thinking:     { gorsel: 'assets/dasi/dasi-thinking.png', video: 'assets/dasi/dasi-thinking.mp4', dongu: true, anahtar: 'siyah', mesaj: 'Kaynakları kontrol ediyorum…' },
+  idle:         { gorsel: 'assets/dasi/dasi-genel.png',      video: 'assets/dasi/dasi-idle.mp4', dongu: true, anahtar: 'siyah', mesaj: null },
+  welcome:      { gorsel: 'assets/dasi/dasi-genel.png',   video: 'assets/dasi/dasi-idle.mp4', dongu: true, anahtar: 'siyah', mesaj: 'Merhaba, sana nasıl yardımcı olabilirim?' },
+  listening:    { gorsel: 'assets/dasi/dasi-genel.png', video: 'assets/dasi/dasi-idle.mp4', dongu: true, anahtar: 'siyah', mesaj: null },
+  thinking:     { gorsel: 'assets/dasi/dasi-genel.png', video: 'assets/dasi/dasi-thinking.mp4', dongu: true, anahtar: 'siyah', mesaj: 'Kaynakları kontrol ediyorum…' },
   // dongu YOK: 14 §3 gereği answering tek seferlik geçiş animasyonu — bir kez
   // oynar, son karede kalır. Cevap balonunun avatarında gösterilir.
-  answering:    { gorsel: 'assets/dasi/dasi-answering.png', video: 'assets/dasi/dasi-answering.mp4', anahtar: 'siyah', mesaj: null },
-  success:      { gorsel: 'assets/dasi/dasi-success.png',      mesaj: 'Tamamdır, bunu çözdük.' },
-  'not-found':  { gorsel: 'assets/dasi/dasi-not-found.png',    mesaj: 'Bu konuda doğrulanmış bir bilgi bulamadım.' },
-  'expert-help':{ gorsel: 'assets/dasi/dasi-expert-help.png',  mesaj: 'Sorunu uzman ekibe yönlendiriyorum.' },
-  error:        { gorsel: 'assets/dasi/dasi-error.png',        mesaj: 'Şu anda işlemi tamamlayamadım. Lütfen tekrar dene.' },
-  'deep-research': { gorsel: 'assets/dasi/dasi-thinking.png', video: 'assets/dasi/dasi-thinking.mp4', dongu: true, anahtar: 'siyah', mesaj: 'Güvenilir kaynaklarda daha detaylı araştırıyorum…' }
+  answering:    { gorsel: 'assets/dasi/dasi-genel.png', video: 'assets/dasi/dasi-answering.mp4', anahtar: 'siyah', mesaj: null },
+  // dongu YOK: tek sefer oynar, sonra nötr görsele döner.
+  success:      { gorsel: 'assets/dasi/dasi-genel.png', video: 'assets/dasi/dasi-success.mp4', anahtar: 'siyah', mesaj: 'Tamamdır, bunu çözdük.' },
+  'not-found':  { gorsel: 'assets/dasi/dasi-genel.png',    mesaj: 'Bu konuda doğrulanmış bir bilgi bulamadım.' },
+  // dongu AÇIK: bu animasyon yönlendirme işlenirken yazıyor göstergesinde
+  // gösteriliyor (thinking gibi bir bekleme hâli), süre değişken olabildiği
+  // için loop gerekiyor. Metin işlem bitince ayrı balonda geliyor.
+  'expert-help':{ gorsel: 'assets/dasi/dasi-genel.png', video: 'assets/dasi/dasi-expert-help.mp4', dongu: true, anahtar: 'siyah', mesaj: 'Sorunu uzman ekibe yönlendiriyorum.' },
+  // dongu YOK: tek sefer oynar, sonra nötr görsele döner.
+  error:        { gorsel: 'assets/dasi/dasi-error.png', video: 'assets/dasi/dasi-error.mp4', anahtar: 'siyah', mesaj: 'Şu anda işlemi tamamlayamadım. Lütfen tekrar dene.' },
+  'deep-research': { gorsel: 'assets/dasi/dasi-genel.png', video: 'assets/dasi/dasi-thinking.mp4', dongu: true, anahtar: 'siyah', mesaj: 'Güvenilir kaynaklarda daha detaylı araştırıyorum…' }
 };
