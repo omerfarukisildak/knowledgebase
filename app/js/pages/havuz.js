@@ -155,7 +155,7 @@ async function cevaplaAc(id, yenileFn) {
       ? `<p class="ds-kucuk ds-soluk" style="margin-bottom:12px">
            ${kayitlar.length} soru bekliyor — en uzun bekleyen üstte.</p>
          <div class="ds-liste">${kayitlar.map(satir).join('')}</div>`
-      : bosDurum('Havuz boş', 'Şu anda eskale edilmiş bir soru yok. Tebrikler — kuyruk temiz.',
+      : bosDurum('Havuz boş', 'Şu anda uzman yanıtı bekleyen bir soru yok. Tebrikler — kuyruk temiz.',
           `<div class="ds-satiraralik" style="justify-content:center;margin-top:14px">
             <a class="ds-btn" href="sorular.html">${ikon('doc')}Tüm sorulara git</a></div>`));
   };

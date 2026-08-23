@@ -210,12 +210,16 @@ aynı dört sayacın toplamını gösterir ve tıklanınca ilgili kuyruğa göt�
 özet listesi açar. Gerçek bildirim sistemi (okundu/okunmadı, kişiselleştirme)
 Vizyon §8 Faz 3 kapsamında.
 
-## 19. Hızlı aksiyon chip'leri ⚠️
+## 19. Hızlı aksiyon chip'leri ⚠️ — V27'de kaldırıldı, aşağıya bkz.
 Referans görseldeki 5 chip (`Mevzuat sor`, `Şirket hakkında sor`, `Nasıl yapılır?`,
 `Mevzuat bülteni`, `Derin araştırma`) birebir uygulandı. Davranışları dokümanlarda
 tanımlı olmadığı için şöyle yorumlandı: ilk üçü soru alanına odaklanır/ön ek yazar,
 "Mevzuat bülteni" `bulten.html`'e gider, "Derin araştırma" açık sorunun üzerinde
 Derin Araştırma tetikler (açık soru yoksa uyarır).
+
+**Chip satırı V27'de tamamen kaldırıldı** — altı chip'in aynı formda dört farklı
+iş yapması kullanılabilirlik sorunuydu; yerine konan "başlatıcı soru" kartları da
+tutulmadı. Gerekçe ve son durum: madde 29.
 
 ## 20. Dört göz ilkesi uygulanmadı
 PRD §11 ve 04-KVKK §12'de **açık soru** olarak duruyor (KVKK danışmanıyla teyit
@@ -396,6 +400,93 @@ Veri `sessionStorage`'da tutulduğu için **sekme bazlıdır**: iki farklı sekm
 farklı durum olur, sekme kapanınca sıfırlanır. Çok kullanıcılı eşzamanlı senaryo
 (iki uzmanın aynı havuzu paylaşması) tek tarayıcıda rol değiştirerek denenir,
 gerçek eşzamanlılık yok.
+
+---
+
+## 29. Dasi karşılama satırı kaldırıldı (V27)
+
+**Son durum: hızlı aksiyon satırı yok.** Hero'nun altında doğrudan soru kutusu
+var. Satırdan hayatta kalan tek öğe Derin Araştırma; o da chip değil, kutunun
+araç çubuğunda bir mod toggle'ı.
+
+### Tur 1 — altı chip, dört farklı vaat
+Karşılama satırındaki altı chip görsel olarak birbirinin aynısıydı ama dört ayrı
+davranış tipini taşıyordu:
+
+| Chip | Gerçekte yaptığı | Tip |
+|---|---|---|
+| Mevzuat sor | kutuya `"Mevzuat sorusu: "` yazıyor | metin ön eki |
+| Nasıl yapılır? | kutuya `"Nasıl yapılır: "` yazıyor | metin ön eki |
+| Şirket hakkında sor | alttaki şirket seçicisini açıyor | parametre |
+| Mevzuat bülteni | `bulten.html` | **navigasyon** |
+| Bilgi Bankası | `bilgi-bankasi.html` | **navigasyon** |
+| Derin araştırma | açık soru yoksa hata toast'u | **mod** |
+
+Dört sonucu vardı:
+1. Kullanıcı ilk chip'te "kutuya metin geliyor" öğrenip dördüncüde sayfadan
+   çıkıyordu. Soru yazmaya hazırlanan birinin yanında navigasyon riskli.
+2. Bilgi Bankası ve Bülten zaten sidebar'da (`config.js` → `SIDEBAR`). Altı
+   chip'in ikisi tekrardı.
+3. Derin araştırma çıkmaz sokaktı: boş ekranda ilk tıklanabilecek yerdeydi ama
+   koşulu "önce soru sor"du.
+4. Ön ekler boş sayfa problemini çözmüyordu — `"Mevzuat sorusu: "` yazıldıktan
+   sonra kullanıcı hâlâ ne yazacağını bilmiyor. Etiketleme ritüeli, yardım değil.
+
+Ayrıca 1240px altında satır yatay kaydırıcıya dönüyor, kartlar iki kenardan
+kesiliyordu — kaydırma ipucu (fade/snap) olmadığı için bozuk görünüyordu.
+
+### Tur 2 — üç "başlatıcı soru" (denendi, tutulmadı)
+İlk çözüm satırı homojenleştirmekti: altı karışık chip yerine üç kart, hepsi
+aynı işi yapan tam soru başlatıcıları (kendi son sorun + sistemdeki şirketten
+bağımsız gerçek sorular + yedek havuz). Çalışıyordu ama **ürüne oturmadı**:
+
+- Önerilen soru kalıbı genel amaçlı asistanlarda işe yarar; kullanıcı ne
+  sorabileceğini bilmediği için. **Dasi'nin kullanıcısı kafasında zaten
+  spesifik bir soruyla geliyor** — müşteri telefonda, kıdem tazminatı tavanını
+  soruyor. Önerilen sorunun isabet ihtimali düşük.
+- Kart faydasız olmakla kalmıyor, **her ziyarette vergi alıyordu**: selamlama
+  ile soru kutusu arasına ~30 kelimelik alakasız hukuk metni giriyor, göz onu
+  atlamak zorunda kalıyordu. İlk ziyarette belki fayda, sonraki her ziyarette
+  maliyet.
+- Keşif işini kutunun **altındaki** öneri kartları (doğrulanmış KB cevapları)
+  zaten yapıyor, hem de doğru yerde.
+
+### Tur 3 — son karar: işlevine göre üç ayrı yer
+1. **Karşılama satırı yok.** Hero → soru kutusu, arada hiçbir şey. `.ds-chipler`
+   ve `.ds-baslatici` CSS blokları silindi. Hero'nun altındaki nefes payı
+   (`--hero-ara`) chip satırından `#soru-form`a taşındı.
+2. **Derin Araştırma, kutunun araç çubuğunda toggle.** Mod olduğu için kapsam
+   seçicilerinin (şirket/etiket/kaynak) yanında, durumu görünür. Sorudan ÖNCE
+   açılabiliyor; açıkken gönderilen soruda hızlı cevabın ardından derin
+   araştırma aynı bloğa zincirleniyor. "Önce bir soru sor" hatası bitti. Mod tek
+   seferlik — pahalı işlem, sonraki soruda farkında olmadan tetiklenmemeli.
+3. **Navigasyon, öneri kartlarının altında keşif bağlantısı.** Bilinçli olarak
+   pill DEĞİL, oklu düz bağlantı: kullanıcı sayfa değiştireceğini formundan
+   anlasın. (`config.js` → `KESIF_BAGLANTILARI`)
+
+**"Şirket hakkında sor" geri getirilmedi.** Gerekçe: 40px altında zaten görünen
+bir açılır listeyi açıyordu. Ekranda duran bir kontrolü açmak için ikinci bir
+kontrol, bulunabilirliği artırmıyor. Şirket seçici olduğu gibi bırakıldı.
+
+**Hero alt metni değişti.** "Hadi kaldığın yerden devam et." → "Mevzuat, bordro
+ve şirket süreçlerine dair sorunu yaz." Eski cümlenin bir karşılığı yoktu
+(hiçbir şey "devam" ettirmiyordu); yenisi Dasi'nin kapsamını tek satırda
+söylüyor, dikey yer harcamadan.
+
+### Yol üstünde çıkan iki hata
+- **Derin Araştırma butonu tekrarı.** `cevapBalonu` "Derin Araştırma yap"ı
+  yalnızca `bulunamadi` koşuluna bakarak basıyordu; araştırma yapıldıktan sonra
+  blok yeniden çizilince buton geri geliyor ve aynı araştırma tekrar
+  koşturulabiliyordu. Artık soruda `derin_arastirma` tipli cevap varsa teklif
+  gösterilmiyor.
+- **Mobilde araç çubuğu dört satıra çıktı.** Toggle eklenince kırılma erkene
+  geldi. `.ds-giris-ayirici` ≤640px'te gizlendi, mod butonu sıkıştırıldı —
+  çubuk üç satırda kalıyor.
+
+### Gömülü panel
+`data-dasi-gomulu` panelinde toggle gizli: araç çubuğu o dar ızgarada üçüncü
+satıra taşıyordu ve derin araştırma uzun süren bir işlem — panel hızlı soru
+için. Cevap balonundaki butonla erişilebilir kalıyor.
 
 ---
 

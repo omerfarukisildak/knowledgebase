@@ -7,11 +7,11 @@ import { iskeletKur, sayaclariYenile, pwaKur, mevcutKullanici } from '../app-she
 import {
   getEtiketler, getSirketler, oneriEtiketler, postSoru, getSoru,
   degerlendirCevap, postDerinArastirma,
-  getKBKayitlari, dogrulaCevap, getSorular
+  getKBKayitlari, dogrulaCevap
 } from '../api-client.js';
 import { Dasi, medyaYaz, birTurBekle } from '../dasi.js';
 import { GIZLILIK_SINIFLARI, UYGULAMA, DASI_ASSETLERI, KAYNAK_TERCIHLERI,
-         BASLANGIC_SORULARI, KESIF_BAGLANTILARI } from '../config.js';
+         KESIF_BAGLANTILARI } from '../config.js';
 import { ikon } from '../ikonlar.js';
 import {
   $, $$, html, kacir, kisalt, rozet, verifiedRozet, etiketler as etiketlerHTML,
@@ -31,33 +31,20 @@ let oneriZamanlayici = null;
 // gelince düzeliyordu. Nesil değiştiyse geç gelen yanıt yazılmaz.
 let oneriNesli = 0;
 
-// Karşılama satırı — V27'de yeniden kurgulandı.
+// Karşılama ekranındaki hızlı aksiyon satırı V27'de tamamen kaldırıldı.
+// Kısa geçmiş: önce aynı formda dört farklı iş yapan 6 chip vardı (metin ön eki,
+// parametre, navigasyon, mod); sonra bunlar üç "başlatıcı soru" kartına
+// indirildi. İkincisi de kaldırıldı — gerekçe NOTLAR.md madde 29.
+// Özet: Dasi'nin kullanıcısı kafasında zaten spesifik bir soruyla geliyor;
+// önerilen sorunun isabet ihtimali düşük, ama selamlama ile soru kutusu
+// arasında her ziyarette ödenen bir okuma maliyeti var. Keşif işini kutunun
+// ALTINDAKİ öneri kartları (doğrulanmış KB cevapları) zaten yapıyor.
 //
-// ÖNCEKİ HÂL: aynı görünen 6 chip, dört farklı iş yapıyordu — ikisi kutuya ön ek
-// yazıyor ("Mevzuat sorusu: "), biri şirket seçicisini açıyor, ikisi SAYFA
-// DEĞİŞTİRİYOR (sidebar'da zaten var olan hedeflere), biri de soru yoksa hata
-// toast'u atan bir MOD'du. Aynı form aynı vaadi verir; kullanıcı ilk chip'te
-// "kutuya metin geliyor" öğrenip dördüncüde sayfadan çıkıyordu.
-//
-// YENİ HÂL — işleve göre üç ayrı yer:
-//   1. Bu satır: yalnızca TAM SORU başlatıcıları (hepsi aynı şeyi yapar).
-//   2. Soru kutusu araç çubuğu: Derin Araştırma artık bir TOGGLE (aşağıda).
-//      Şirket/etiket/kaynak seçicileri zaten orada — "Şirket hakkında sor"
-//      chip'i o seçicinin tekrarı olduğu için kaldırıldı.
-//   3. Öneri kartlarının altı: navigasyon, chip değil DÜZ BAĞLANTI.
-//
-// Başlatıcı ikonları sıraya göre dağıtılır; metin gerçek sorudan gelir.
-const BASLATICI_IKONLARI = [
-  { ikon: 'scale',  renk: 'i-mavi' },
-  { ikon: 'bolt',   renk: 'i-mor' },
-  { ikon: 'shield', renk: 'i-yesil' }
-];
-const BASLATICI_SAYISI = 3;
+// Karşılama satırından hayatta kalan tek şey Derin Araştırma; o da chip değil,
+// soru kutusu araç çubuğunda bir mod toggle'ı olarak duruyor.
 
 /** Derin Araştırma modu açık mı — gönder'e basılınca cevaba zincirlenir. */
 let derinMod = false;
-/** Karşılama satırındaki başlatıcı soruların metinleri (tıklamada okunur). */
-let baslaticilar = [];
 
 const ONERI_IKONLARI = ['mavi', 'yesil', 'mor', 'turuncu'];
 const ONERI_SVG = ['calc', 'calendar', 'receipt', 'umbrella'];
@@ -75,71 +62,12 @@ function heroHTML(kullanici) {
     <div class="ds-hero-yildizlar" aria-hidden="true">${yildizlar}</div>
     <div class="ds-dasi-hero" id="dasi-gorsel"></div>
     <h1>${kacir(selam)}, ${kacir(kullanici.ad.split(' ')[0])}!</h1>
-    <p class="ds-hero-alt">Hadi kaldığın yerden devam et.</p>
+    <!-- "Hadi kaldığın yerden devam et." idi. Karşılama satırı kalkınca devam
+         edilecek bir yer kalmadı; cümle Dasi'nin KAPSAMINI söylemeye ayrıldı —
+         kullanıcı ne sorabileceğini tek satırda görüyor, dikey yer harcamadan. -->
+    <p class="ds-hero-alt">Mevzuat, bordro ve şirket süreçlerine dair sorunu yaz.</p>
     <div style="margin-top:12px"><span class="ds-dasi-durum ds-gizle" id="dasi-durum"></span></div>
   </section>`;
-}
-
-/**
- * Başlatıcı soruları toplar. Sıra kasıtlı:
- *   1. Kullanıcının EN SON kendi sorusu. Hero'da "Hadi kaldığın yerden devam
- *      et" yazıyor ama bugüne kadar bunu karşılayan hiçbir şey yoktu.
- *   2. Şirketten bağımsız (herkese uyan) gerçek sorular — sistemde varsa.
- *   3. Yetmezse config'teki yedek havuz.
- * Metinler tekilleştirilir; aynı soru iki slotta görünmez. Veri gelmezse satır
- * sessizce yedek havuza düşer — karşılama ekranı hata toast'u atmamalı.
- */
-async function baslaticiGetir() {
-  const secim = [];
-  const gorulen = new Set();
-  const ekle = (metin, tip) => {
-    const t = (metin || '').trim();
-    const anahtar = t.toLocaleLowerCase('tr');
-    if (!t || gorulen.has(anahtar) || secim.length >= BASLATICI_SAYISI) return;
-    gorulen.add(anahtar);
-    secim.push({ metin: t, tip });
-  };
-
-  try {
-    const ben = mevcutKullanici();
-    const [benimkiler, hepsi] = await Promise.all([
-      ben ? getSorular({ soran_id: ben.id }) : [],
-      getSorular()
-    ]);
-    // En son sorulan başa: liste tarih sırasını garanti etmiyor, kendimiz sıralarız.
-    const yeniden = l => [...l].sort((a, b) =>
-      String(b.created_at || '').localeCompare(String(a.created_at || '')));
-
-    const sonum = yeniden(benimkiler)[0];
-    if (sonum) ekle(sonum.metin, 'devam');
-    // Şirkete bağlı sorular başlatıcı olamaz: tıklayan kullanıcı o şirketi
-    // seçmemiş olabilir, soru bağlamsız kalır.
-    for (const q of yeniden(hepsi).filter(q => !q.sirket_id)) ekle(q.metin, 'sik');
-  } catch { /* yedek havuz aşağıda devreye giriyor */ }
-
-  for (const q of BASLANGIC_SORULARI) ekle(q, 'havuz');
-  return secim;
-}
-
-/**
- * Karşılama satırı: hepsi AYNI şeyi yapan başlatıcılar. Tıklanınca soru
- * kutusuna tam soru düşer — ön ek değil. Metin iki satıra kırpılır, tamamı
- * title'da durur.
- */
-function baslaticilarHTML(liste) {
-  return liste.map((b, i) => {
-    const g = BASLATICI_IKONLARI[i % BASLATICI_IKONLARI.length];
-    const etiket = b.tip === 'devam' ? 'Kaldığın yerden' : 'Bunu sor';
-    const ikonAdi = b.tip === 'devam' ? 'refresh' : g.ikon;
-    return `<button class="ds-baslatici ${g.renk}" data-baslatici="${i}"
-      title="${kacir(b.metin)}">
-      <span class="ds-baslatici-ikon">${ikon(ikonAdi)}</span>
-      <span class="ds-baslatici-govde">
-        <span class="ds-baslatici-etiket">${kacir(etiket)}</span>
-        <span class="ds-baslatici-metin">${kacir(b.metin)}</span>
-      </span>
-    </button>`;
-  }).join('');
 }
 
 function kesifHTML() {
@@ -150,10 +78,7 @@ function kesifHTML() {
 }
 
 function girisHTML() {
-  // Satır async doluyor (gerçek sorular servisten geliyor); yer tutucu boş
-  // kalıyor ki hero ile kutu arasındaki boşluk oynamasın.
-  return `<div class="ds-chipler" id="baslatici-satiri"></div>
-  <form class="ds-giris" id="soru-form" autocomplete="off">
+  return `<form class="ds-giris" id="soru-form" autocomplete="off">
     <textarea class="ds-giris-alan" id="soru-metin" rows="3"
       placeholder="${kacir(UYGULAMA.asistanAdi)}'ye bir şey sor..."
       aria-label="Sorunuz"></textarea>
@@ -232,7 +157,7 @@ function sohbetModunaGec() {
 
   const azalt = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
 
-  ['.ds-hero', '.ds-chipler', '#oneri-alani'].forEach(secici => {
+  ['.ds-hero', '#oneri-alani'].forEach(secici => {
     const el = document.querySelector(secici);
     if (!el) return;
     el.setAttribute('aria-hidden', 'true');
@@ -381,9 +306,15 @@ function cevapBalonu(cevap, soru) {
   // Sohbette YALNIZCA akışı ilerleten eylemler durur. Beğeni/beğenmeme ve
   // raporlama içerik yönetişimi işleri — onların yeri Sorular ekranı; burada
   // her cevabın altına altı düğme koymak asıl kararı (çözüldü mü?) boğuyordu.
+  // Derin araştırma bu soruda bir kez yapıldıysa teklif tekrarlanmaz: aynı
+  // butona ikinci kez basmak aynı araştırmayı bir daha koşturuyordu.
+  const derinVar = (soru.cevaplar || []).some(c => c.tip === 'derin_arastirma');
+
   const aksiyonlar = [];
   if (bulunamadi) {
-    aksiyonlar.push(`<button class="ds-btn birincil kucuk" data-derin="${soru.id}">${ikon('search')}Derin Araştırma yap</button>`);
+    if (!derinVar) {
+      aksiyonlar.push(`<button class="ds-btn birincil kucuk" data-derin="${soru.id}">${ikon('search')}Derin Araştırma yap</button>`);
+    }
     aksiyonlar.push(`<button class="ds-btn kucuk" data-eskale="${cevap.id}">${ikon('inbox')}Uzmana sor</button>`);
   }
   // FR-7: Bilgi Uzmanı AI cevabını verified'a yükseltir
@@ -494,6 +425,21 @@ async function soruGonder(metin) {
   aktifSoru = sonuc;
   gecici.dataset.soruBlok = sonuc.id;      // blok artık bu soruya bağlı
   const cevap = sonuc.cevaplar[0];
+
+  if (!cevap && sonuc.uzmana_yonlendirildi) {
+    const yonlendirmeMetni = 'Bu konuda doğrulanmış bir bilgi bulamadım. Sorunu Bilgi Uzmanı havuzuna yönlendirdim.';
+    dasi.gec('expert-help', { mesaj: yonlendirmeMetni });
+    gecici.insertAdjacentHTML('beforeend', dasiMesaji(
+      `<div class="ds-balon-metin">${kacir(yonlendirmeMetni)}</div>`,
+      { sinif: 'uyari' }));
+    cevapAvatariCanlandir(gecici, 'expert-help');
+    sonBalonuDaktiloEt(gecici);
+    mesajBasinaKaydir(gecici.lastElementChild);
+    sayaclariYenile();
+    if (derinMod) derinModuKapat();
+    return;
+  }
+
   const bulunamadi = cevap.bulunamadi;
   dasi.gec(bulunamadi ? 'not-found' : 'answering');
 
@@ -736,19 +682,6 @@ function olaylariBagla() {
   document.addEventListener('click', async e => {
     const t = e.target;
 
-    // Başlatıcı soru: kutuya TAM soru düşer, imleç sonda, gönder butonu açılır.
-    // Kullanıcı ya olduğu gibi gönderir ya da üzerine yazarak düzenler.
-    const bas = t.closest('[data-baslatici]');
-    if (bas) {
-      const secilen = baslaticilar[+bas.dataset.baslatici];
-      if (!secilen) return;
-      metinEl.value = secilen.metin;
-      metinEl.focus({ preventScroll: true });
-      metinEl.setSelectionRange(secilen.metin.length, secilen.metin.length);
-      metinEl.dispatchEvent(new Event('input', { bubbles: true }));
-      return;
-    }
-
     // Etiket önerisi seç/kaldır
     const oneri = t.closest('[data-oneri]');
     if (oneri) {
@@ -965,11 +898,6 @@ async function derinArastirmaYap(soruId, btn) {
 
     html('#oneri-alani', await onerilerHTML() + kesifHTML());
   }, { mesaj: 'Sayfa verileri yüklenemedi.' });
-
-  // Başlatıcılar ayrı yükleniyor: gerçek sorular servisten geliyor ama satırın
-  // boş kalması karşılamayı bozmaz, o yüzden ana veri yüklemesini bekletmiyor.
-  baslaticilar = await baslaticiGetir();
-  html('#baslatici-satiri', baslaticilarHTML(baslaticilar));
 
   olaylariBagla();
   // Gömülü sohbetten başka bir uygulama ekranı açılırsa küçük iframe içinde

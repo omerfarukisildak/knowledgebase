@@ -214,11 +214,15 @@ export async function getSorular({ sirket_id, durum, soran_id } = {}) {
       (!durum || q.durum === durum) &&
       (!soran_id || q.soran_id === soran_id)
     )
-    .map(q => ({
-      ...maskeliSoru(q),
-      cevap_sayisi: s.cevaplar.filter(c => c.soru_id === q.id).length,
-      flag_sayisi: s.flaglar.filter(f => f.hedef_tip === 'soru' && f.hedef_id === q.id && f.durum !== 'kapandi').length
-    }))
+    .map(q => {
+      const cevaplar = s.cevaplar.filter(c => c.soru_id === q.id);
+      return {
+        ...maskeliSoru(q),
+        cevap_sayisi: cevaplar.length,
+        uzman_cevap_sayisi: cevaplar.filter(c => c.tip === 'uzman').length,
+        flag_sayisi: s.flaglar.filter(f => f.hedef_tip === 'soru' && f.hedef_id === q.id && f.durum !== 'kapandi').length
+      };
+    })
     .sort((a, b) => (zaman(b.created_at) - zaman(a.created_at)));
 }
 
@@ -269,7 +273,7 @@ export async function postSoru({ metin, sirket_id = null, tag_id = [], gizlilik_
   // ─── Otomatik cevap motoru ───
   // 11 §2: MOCK — basit metin/etiket eşleşmesi. 03 §3: eşleşme yoksa asla uydurulmaz.
   const eslesme = kbEslesmesiBul(s, soru);
-  let cevap;
+  let cevap = null;
   if (eslesme.length) {
     const en_iyi = eslesme[0];
     cevap = {
@@ -285,26 +289,20 @@ export async function postSoru({ metin, sirket_id = null, tag_id = [], gizlilik_
       created_at: simdi()
     };
     soru.durum = 'otomatik_cevaplandi';
+    s.cevaplar.push(cevap);
   } else {
-    cevap = {
-      id: yeniId('c'),
-      soru_id: soru.id,
-      tip: 'otomatik',
-      metin: 'Bu konuda kayıtlı bilgi bulunamadı.',
-      cevaplayan_id: null,
-      referanslar: [],
-      ekler: [],
-      verified: false,
-      verified_by: null,
-      created_at: simdi(),
-      bulunamadi: true
-    };
-    soru.durum = 'otomatik_cevaplandi';
+    // Dasi doğrulanmış bir kaynak bulamadığında sahte/boş bir cevap kaydı
+    // üretmez. Soru doğrudan ortak Bilgi Uzmanı havuzuna yönlendirilir.
+    soru.durum = 'eskale_edildi';
+    soru.eskalasyon_tarihi = simdi();
   }
-  s.cevaplar.push(cevap);
   yaz();
   log(`Soru oluşturuldu: ${soru.id} — ${eslesme.length ? `${eslesme.length} KB eşleşmesi` : 'eşleşme yok'}`);
-  return { ...maskeliSoru(soru), cevaplar: [maskeliCevap(cevap, soru.gizlilik_sinifi)] };
+  return {
+    ...maskeliSoru(soru),
+    cevaplar: cevap ? [maskeliCevap(cevap, soru.gizlilik_sinifi)] : [],
+    uzmana_yonlendirildi: !cevap
+  };
 }
 
 /**
@@ -1141,13 +1139,13 @@ export async function getMetrikler() {
   const s = store();
   const sorular = s.sorular;
   const toplam = sorular.length;
-  const cozuldu = sorular.filter(q => q.durum === 'cozuldu').length;
+  const cozuldu = sorular.filter(q => ['cozuldu', 'otomatik_cevaplandi'].includes(q.durum)).length;
   const eskale = sorular.filter(q => q.durum === 'eskale_edildi').length;
 
   // Kuzey Yıldızı (Vizyon §5): hiçbir insana ulaşmadan çözülen oran.
   // = otomatik/derin araştırma cevabıyla çözülmüş, uzman cevabı olmayan sorular
   const insansizCozuldu = sorular.filter(q => {
-    if (q.durum !== 'cozuldu') return false;
+    if (!['cozuldu', 'otomatik_cevaplandi'].includes(q.durum)) return false;
     const cevaplar = s.cevaplar.filter(c => c.soru_id === q.id);
     return cevaplar.length > 0 && !cevaplar.some(c => c.tip === 'uzman');
   }).length;
@@ -1185,7 +1183,7 @@ export async function getMetrikler() {
     genel: {
       soru_hacmi: toplam,
       cozuldu, eskale,
-      acik: sorular.filter(q => ['acik', 'otomatik_cevaplandi'].includes(q.durum)).length,
+      acik: sorular.filter(q => q.durum === 'acik').length,
       cozum_orani: oran(cozuldu, toplam),
       eskalasyon_orani: oran(eskale, toplam),
       otomatik_cozum_orani: oran(insansizCozuldu, toplam)   // Kuzey Yıldızı

@@ -57,7 +57,7 @@ function ciz(m) {
     <div class="ds-metrikler">
       ${metrik(m.genel.soru_hacmi, 'Toplam soru')}
       ${metrik(m.genel.cozuldu, 'Çözüldü')}
-      ${metrik(m.genel.eskale, 'Eskale edildi')}
+      ${metrik(m.genel.eskale, 'Uzman bekliyor')}
       ${metrik(m.genel.acik, 'Açık / cevap bekliyor')}
     </div>
 

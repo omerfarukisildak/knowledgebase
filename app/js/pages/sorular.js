@@ -8,10 +8,10 @@ import { iskeletKur, sayaclariYenile, pwaKur, mevcutKullanici } from '../app-she
 import {
   getSorular, getSoru, getEtiketler, getSirketler, postGeribildirim, postFlag
 } from '../api-client.js';
-import { DURUM_ETIKETLERI } from '../config.js';
+import { DURUM_ETIKETLERI, GIZLILIK_SINIFLARI } from '../config.js';
 import { ikon } from '../ikonlar.js';
 import {
-  $, html, kacir, kisalt, rozet, gizlilikRozet, maskeliNot,
+  $, html, kacir, kisalt, rozet, maskeliNot,
   tarihSaat, gecenSure, toast, guvenli, butonlaCalis,
   metinSor, modal, bosDurum, yukleniyor, param, bilgiKutu
 } from '../ui.js';
@@ -51,6 +51,14 @@ function soruEtiketleriHTML(liste) {
   }).join('')}</div>`;
 }
 
+function kisiselVeriIsaretiHTML(sinif) {
+  if (sinif !== 'kisisel_veri') return '';
+  const gizlilik = GIZLILIK_SINIFLARI.find(g => g.id === sinif);
+  return `<span class="ds-kisisel-veri-isareti" title="${kacir(gizlilik?.aciklama || '')}">
+    ${ikon('shield')}<span>${kacir(gizlilik?.ad || 'Kişisel Veri İçerir')}</span>
+  </span>`;
+}
+
 function gorunumSorulariniHazirla(sorular) {
   const kullanicilar = Object.values(kullanicilarHaritasi);
   if (!kullanicilar.length || !sirketHavuzu.length || !etiketHavuzu.length) return sorular;
@@ -80,7 +88,7 @@ function gorunumSorulariniHazirla(sorular) {
       soran_id: soran.id,
       sirket_id: sirket.id,
       tag_id: tagId,
-      durum: soru.durum === 'otomatik_cevaplandi' ? 'cozuldu' : soru.durum
+      durum: soru.durum
     };
   });
 }
@@ -139,7 +147,7 @@ function soruSatiri(q) {
     <div class="ds-soru-tarih" data-kolon="Oluşturuldu">${ikon('clock')}<span>${kacir(gecenSure(q.created_at))}</span></div>
     <div class="ds-soru-etiket" data-kolon="Etiketler">
       ${soruEtiketleriHTML(etk.slice(0, 2))}
-      ${q.gizlilik_sinifi === 'kisisel_veri' ? gizlilikRozet(q.gizlilik_sinifi) : ''}
+      ${kisiselVeriIsaretiHTML(q.gizlilik_sinifi)}
     </div>
   </article>`;
 }
@@ -307,6 +315,8 @@ async function soruDetayAc(id) {
   const sirket = sirketHavuzu.find(s => s.id === q.sirket_id);
   const soran = kullanicilarHaritasi[q.soran_id];
   const etk = (q.tag_id || []).map(t => etiketHavuzu.find(e => e.id === t)).filter(Boolean);
+  const gizlilik = GIZLILIK_SINIFLARI.find(g => g.id === q.gizlilik_sinifi);
+  const paylasimKapsami = q.gizlilik_sinifi === 'sirkete_ozel' ? gizlilik?.ad : 'Genel';
   const cevapSayisi = q.cevaplar.length;
 
   const govde = `
@@ -331,23 +341,27 @@ async function soruDetayAc(id) {
           ${maskeliNot(q.maskeli)}
         </div>
         <div class="ds-soru-ana-bilgiler">
-          <span class="ds-soru-ana-bilgi" title="Şirket">${ikon('building')}${sirket
-            ? `<a href="sirket.html?id=${kacir(sirket.id)}">${kacir(sirket.ad)}</a>` : '<span>Şirket belirtilmedi</span>'}</span>
-          <span class="ds-soru-ana-bilgi" title="Gizlilik">${ikon('lock')}${gizlilikRozet(q.gizlilik_sinifi) || '<span>Genel</span>'}</span>
-          <span class="ds-soru-ana-bilgi ds-soru-ana-etiketler" title="Etiketler">${ikon('tag')}<span class="ds-etiketler">${etk.length ? soruEtiketleriHTML(etk) : '<span>Etiket yok</span>'}</span></span>
+          <div class="ds-soru-ana-bilgi" title="Şirket">${ikon('building')}${sirket
+            ? `<a href="sirket.html?id=${kacir(sirket.id)}">${kacir(sirket.ad)}</a>` : '<span>Şirket belirtilmedi</span>'}</div>
+          <div class="ds-soru-ana-bilgi" title="Paylaşım kapsamı">
+            ${ikon(paylasimKapsami === 'Genel' ? 'unlock' : 'lock')}<span>${kacir(paylasimKapsami || 'Genel')}</span>
+          </div>
+          <div class="ds-soru-ana-bilgi ds-soru-ana-etiketler" title="Etiketler">${ikon('tag')}
+            ${etk.length ? soruEtiketleriHTML(etk) : '<span>Etiket yok</span>'}
+          </div>
+          ${kisiselVeriIsaretiHTML(q.gizlilik_sinifi)}
         </div>
       </div>
     </section>
 
-    <section class="ds-soru-detay-bolum ds-soru-cevaplar">
+    ${cevapSayisi ? `<section class="ds-soru-detay-bolum ds-soru-cevaplar">
       <div class="ds-soru-detay-bolum-baslik">
         <h3>Cevaplar</h3><span>${cevapSayisi} kayıt</span>
       </div>
-      ${cevapSayisi ? q.cevaplar.map((c, i) => cevapBlogu(c, q, i)).join('')
-        : '<div class="ds-soru-cevap-bos">Bu soruya henüz cevap verilmedi.</div>'}
+      ${q.cevaplar.map((c, i) => cevapBlogu(c, q, i)).join('')}
       ${q.durum === 'eskale_edildi' ? bilgiKutu(
-        'Bu soru ortak eskalasyon havuzunda bekliyor. Havuzdaki Bilgi Uzmanlarından biri (kişiye atanmadan) devralacak.') : ''}
-    </section>`;
+        'Bu soru ortak uzman havuzunda bekliyor. Havuzdaki Bilgi Uzmanlarından biri (kişiye atanmadan) devralacak.') : ''}
+    </section>` : ''}`;
 
   const m = modal({ baslik: 'Soru Detayı', govde, genislik: '860px', sinif: 'ds-soru-detay-modal' });
 
@@ -398,7 +412,11 @@ async function veriYukle() {
   const [sorular, etk, sir] = await Promise.all([
     getSorular(), getEtiketler(), getSirketler()
   ]);
-  hamSorular = sorular;
+  // Bu ekran uzman çalışma alanıdır. Yalnız Dasi'nin otomatik çözdüğü sorular
+  // burada görünmez; uzman bekleyen/açık kayıtlar ve uzman cevap geçmişi kalır.
+  hamSorular = sorular.filter(soru =>
+    ['acik', 'eskale_edildi'].includes(soru.durum) || soru.uzman_cevap_sayisi > 0
+  );
   etiketHavuzu = etk;
   sirketHavuzu = sir;
   tumSorular = Object.keys(kullanicilarHaritasi).length
@@ -426,7 +444,7 @@ async function veriYukle() {
     <div class="ds-sayfa-basligi ds-basliksatir ds-soru-baslik">
       <div>
         <h1>Sorular</h1>
-        <p>Tüm ekip sorularını tek bir yerden inceleyin ve yönetin.</p>
+        <p>Uzman değerlendirmesine yönlendirilen soruları inceleyin ve yönetin.</p>
       </div>
     </div>
     ${filtreHTML()}`);

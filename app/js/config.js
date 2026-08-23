@@ -74,9 +74,9 @@ export const ROL_ETIKETLERI = {
 export const DURUM_ETIKETLERI = {
   // Soru durumları (03 §2)
   acik: { ad: 'Açık', renk: 'notr' },
-  otomatik_cevaplandi: { ad: 'Otomatik cevaplandı', renk: 'mavi' },
+  otomatik_cevaplandi: { ad: 'Dasi çözdü', renk: 'mavi' },
   cozuldu: { ad: 'Çözüldü', renk: 'yesil' },
-  eskale_edildi: { ad: 'Eskale edildi', renk: 'amber' },
+  eskale_edildi: { ad: 'Uzman bekliyor', renk: 'amber' },
   // KB kaydı durumları
   oneri: { ad: 'Öneri', renk: 'notr' },
   onay_bekliyor: { ad: 'Onay bekliyor', renk: 'mavi' },
@@ -117,18 +117,6 @@ export const KAYNAK_TERCIHLERI = [
     aciklama: 'Yargı kararları. Yorum gerektiren durumlar için.' },
   { id: 'tum_kaynaklar',  ad: 'Tüm Kaynaklar',  ikon: 'filter',
     aciklama: 'Hepsi öncelik sırasıyla taranır: mevzuat → duyuru → içtihat.' }
-];
-
-// Dasi karşılama ekranındaki BAŞLANGIÇ SORULARI — boş sayfa problemi için.
-// Bunlar "Mevzuat sorusu: " gibi ön ekler DEĞİL; tıklanınca soru kutusuna
-// olduğu gibi düşen tam sorular. Kullanıcı tek tıkla gönderebilir.
-// Ekran bu havuzu yalnızca YEDEK olarak kullanır: sistemde şirketten bağımsız
-// gerçek sorular varsa onlar gösterilir (bkz. pages/dasi.js → baslaticiGetir).
-export const BASLANGIC_SORULARI = [
-  'Kıdem tazminatı hesabında yol ve yemek yardımı dikkate alınır mı?',
-  'İhbar öneli içinde yıllık izin kullandırılabilir mi?',
-  'Güvenlik kamerası kayıtlarını ne kadar süre saklayabiliriz?',
-  'Yabancı uyruklu çalışan için çalışma izni süreci nasıl işliyor?'
 ];
 
 // Karşılama ekranının altındaki keşif bağlantıları. Sidebar'da zaten var olan

@@ -324,9 +324,9 @@ body[data-sayfa="dasi"] {
   --oneri-ikon:  48px;
   --oneri-gap:   14px;
   --icerik-pb:   40px;
-  /* Hero ile altındaki her şey (chip'ler, giriş kutusu, öneri kartları)
-     arasındaki nefes payı. Hero yerinde kalsın, gerisi aşağı insin diye
-     .ds-chipler'in üst boşluğu olarak uygulanıyor. */
+  /* Hero ile altındaki her şey (giriş kutusu, öneri kartları) arasındaki nefes
+     payı. Hero yerinde kalsın, gerisi aşağı insin diye #soru-form'un üst
+     boşluğu olarak uygulanıyor (V27 öncesi chip satırındaydı). */
   --hero-ara:    52px;
 }
 @media (max-height: 999px) { body[data-sayfa="dasi"] {
@@ -363,23 +363,15 @@ body[data-sayfa="dasi"] {
 /* Yer kazanmak için ikincil öğeler kademeli olarak gizlenir */
 @media (max-height: 785px) { body[data-sayfa="dasi"] .ds-hero-alt { display: none; } }
 @media (max-height: 665px) { body[data-sayfa="dasi"] .ds-dasi-durum { display: none; } }
-/* Kısa ekranda başlatıcı kartı iki satır soruyu kaldırmıyor: "BUNU SOR"
-   etiketi düşer, soru tek satıra kırpılır (tamamı hâlâ title'da). */
-@media (max-height: 725px) {
-  body[data-sayfa="dasi"] .ds-baslatici-etiket { display: none; }
-  body[data-sayfa="dasi"] .ds-baslatici-metin { -webkit-line-clamp: 1; }
-  body[data-sayfa="dasi"] .ds-baslatici { align-items: center; }
-}
 
 body[data-sayfa="dasi"] .ds-icerik { padding-bottom: var(--icerik-pb); }
 body[data-sayfa="dasi"] .ds-hero { padding: var(--hero-pt) 0 var(--hero-pb); }
-body[data-sayfa="dasi"] .ds-chipler { margin-top: var(--hero-ara); }
+body[data-sayfa="dasi"] #soru-form { margin-top: var(--hero-ara); }
 body[data-sayfa="dasi"] .ds-hero h1 { font-size: var(--hero-h1); }
 body[data-sayfa="dasi"] .ds-hero > div:last-child { margin-top: var(--pill-mt) !important; }
 body[data-sayfa="dasi"] .ds-dasi-hero {
   width: var(--dasi-boy); height: var(--dasi-boy); margin-bottom: var(--dasi-mb);
 }
-body[data-sayfa="dasi"] .ds-baslatici { padding: var(--chip-py) var(--chip-px); }
 /* rows="3" özelliği min-height'i ezdiği için yüksekliği de bağlıyoruz.
    Uzun soru yazılırsa alan kendi içinde kaydırılır — sayfa taşmaz. */
 body[data-sayfa="dasi"] .ds-giris-alan {
@@ -502,7 +494,6 @@ body[data-dasi-gomulu="1"] #ds-icerik {
 }
 /* Köşe panelinde Dasi görseli ve günün selamlaması kalır. Hızlı aksiyonlar
    ile öneri kartları ana Dasi sayfasına aittir; soru kutusu panelin dibindedir. */
-body[data-dasi-gomulu="1"] .ds-chipler,
 body[data-dasi-gomulu="1"] #oneri-alani { display: none; }
 /* Derin araştırma da bu panele ait değil: uzun süren bir işlem ve araç çubuğu
    burada üç sıraya çıkıyor. Panelde cevap balonundaki "Derin Araştırma yap"
@@ -612,49 +603,9 @@ body[data-dasi-gomulu="1"] .ds-mesaj-avatar img { width: 36px; height: 36px; }
 .ds-yaziyor span:nth-child(3) { animation-delay: .36s; }
 @keyframes dsYaziyor { 0%,100% { opacity: .3; transform: translateY(0); } 50% { opacity: 1; transform: translateY(-3px); } }
 
-/* ── Başlatıcı sorular ─────────────────────────────────────────────────────
-   Karşılama satırı (V27). Üç kart da AYNI şeyi yapar: tıklanınca tam soru
-   soru kutusuna düşer. Eski 6'lı chip satırında navigasyon, mod ve metin ön
-   eki aynı formda karışıyordu; artık her işlev kendi yerinde.
-
-   Üç eşit kart her genişlikte sığar — eski satırın 1240px altında yatay
-   kaydırıcıya dönüp kartları kenarlardan kesmesi de bu yüzden ortadan kalktı. */
-.ds-chipler {
-  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 10px; padding: 4px 0 10px;
-}
-.ds-baslatici {
-  display: flex; align-items: flex-start; gap: 10px; text-align: left;
-  min-width: 0;
-  background: var(--ds-surface-solid); border: 1px solid var(--ds-border);
-  border-radius: var(--ds-r-lg); padding: 11px 13px;
-  color: var(--ds-text); box-shadow: var(--ds-golge);
-  transition: border-color var(--ds-gecis), transform var(--ds-gecis);
-}
-.ds-baslatici:hover { border-color: #c9d6f5; transform: translateY(-1px); }
-.ds-baslatici-ikon { flex: 0 0 auto; display: grid; place-items: center; padding-top: 1px; }
-.ds-baslatici svg { width: 18px; height: 18px; stroke-width: 1.8; }
-.ds-baslatici-govde { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.ds-baslatici-etiket {
-  font-size: 11px; font-weight: 600; letter-spacing: .03em; text-transform: uppercase;
-  color: var(--ds-text-mute);
-}
-/* Soru iki satıra kırpılır; tamamı title'da durur. Tek satıra sıkıştırmak
-   soruyu anlaşılmaz hâle getiriyordu, üç satır ise ekranı taşırıyordu. */
-.ds-baslatici-metin {
-  font-size: 13.5px; line-height: 1.35; color: var(--ds-text);
-  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-.ds-baslatici.i-mavi svg  { color: var(--ds-mavi); }
-.ds-baslatici.i-yesil svg { color: var(--ds-yesil); }
-.ds-baslatici.i-mor svg   { color: var(--ds-mor); }
-
-/* Dar ekran: yan yana üç soru okunamaz, alt alta inerler. */
-@media (max-width: 780px) {
-  .ds-chipler { grid-template-columns: 1fr; gap: 8px; }
-  .ds-baslatici-metin { -webkit-line-clamp: 1; }
-}
+/* Karşılama satırı (.ds-chipler / .ds-baslatici) V27'de tamamen kaldırıldı —
+   gerekçe NOTLAR.md madde 29. Hero'nun altında artık doğrudan soru kutusu var.
+   Satırdan hayatta kalan tek öğe Derin Araştırma; aşağıda, kutunun içinde. */
 
 /* ── Derin araştırma modu (soru kutusu araç çubuğu) ───────────────────────
    Aksiyon değil MOD: durumu görünür, sorudan önce açılabilir. */
@@ -1039,10 +990,17 @@ body[data-dasi-gomulu="1"] .ds-mesaj-avatar img { width: 36px; height: 36px; }
 }
 .ds-soru-ana-bilgi > svg { width: 14px; height: 14px; flex: 0 0 auto; }
 .ds-soru-ana-bilgi a { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ds-soru-ana-bilgi .ds-rozet { min-height: 25px; }
 .ds-soru-ana-bilgiler .ds-etiketler { display: inline-flex; flex-wrap: wrap; gap: 6px; }
 .ds-soru-ana-etiketler .ds-etiket {
   padding: 2px 6px; border-radius: 5px; font-size: 10px; line-height: 1.25;
+}
+.ds-kisisel-veri-isareti {
+  min-width: 0; display: inline-flex; align-items: center; gap: 5px;
+  color: var(--ds-text-mute); font-size: 10.5px; font-weight: 500; white-space: nowrap;
+}
+.ds-kisisel-veri-isareti svg { width: 13px; height: 13px; flex: 0 0 13px; }
+.ds-soru-ana-bilgiler > .ds-kisisel-veri-isareti::before {
+  content: ''; width: 1px; height: 18px; margin-right: 10px; background: var(--ds-border);
 }
 
 .ds-soru-detay-kimlik {
@@ -1186,7 +1144,6 @@ body[data-dasi-gomulu="1"] .ds-mesaj-avatar img { width: 36px; height: 36px; }
   .ds-soru-ana-tarih svg { width: 15px; height: 15px; }
   .ds-soru-ana-bilgiler { align-items: flex-start; gap: 9px 14px; }
   .ds-soru-ana-bilgi + .ds-soru-ana-bilgi::before { display: none; }
-  .ds-soru-ana-etiketler { width: 100%; }
   .ds-soru-detay-kimlik { gap: 11px; }
   .ds-soru-cevap-ust { align-items: flex-start; }
   .ds-soru-cevap-tarih { font-size: 0; }
@@ -1320,6 +1277,13 @@ body[data-dasi-gomulu="1"] .ds-mesaj-avatar img { width: 36px; height: 36px; }
   .ds-dasi-hero { width: 132px; height: 132px; }
   .ds-giris-alan { font-size: 15px; min-height: 76px; padding: 13px 13px 6px; }
   .ds-secici select { max-width: 118px; }
+  /* Araç çubuğu dar ekranda satır satır dağılıyordu: ayırıcı sırf yer kaplayıp
+     kırılmayı erkene çekiyor, mod butonu da tam boy etiketle bir satırı tek
+     başına yiyordu. İkisi de sıkıştırıldı — çubuk iki satırda kalıyor. */
+  .ds-giris-ayirici { display: none; }
+  .ds-giris-alt { gap: 8px; }
+  .ds-mod-btn { padding: 8px 10px; font-size: 13px; }
+  .ds-mod-btn svg { width: 15px; height: 15px; flex-basis: 15px; }
   .ds-balon { max-width: 88%; }
   .ds-ikili { grid-template-columns: 1fr; }
   .ds-cubuk-ad { width: 108px; flex: 0 0 108px; }

@@ -5,7 +5,7 @@
 // görünmemesine yol açardı; "sessizce eski sürüm sunmak" da PRD §9'un
 // "sessizce kırılan akış kabul edilmez" ilkesine aykırıdır (bkz. NOTLAR.md V16).
 
-const CACHE = 'ds-kb-v1';
+const CACHE = 'ds-kb-v2';
 
 const KABUK = [
   'index.html', 'dasi.html', 'ana-sayfa.html', 'yeni-soru.html', 'sorular.html',
