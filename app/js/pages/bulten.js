@@ -1,4 +1,7 @@
-// pages/bulten.js — Günlük Mevzuat Bülteni (FR-15, Aşama 7)
+// pages/bulten.js — Haftalık Mevzuat Bülteni (FR-15, Aşama 7)
+// V29: bülten GÜNLÜK değil HAFTALIK — her Pazartesi bir sayı yayımlanır
+//      (config.js UYGULAMA.bultenPeriyodu / bultenGonderimGunuAdi).
+//      Kayıtlar gün yerine HAFTALIK SAYI olarak gruplanır.
 // PRD §4.7: Bülten onay kademesinden geçmez, doğrudan gösterilir (haber niteliğinde).
 // 07 §3 (güncel): "Gazete/akış formatında, en yeni üstte, HER KAYIT BİR BLOG YAZISI
 //                  GİBİ KAPAK GÖRSELİYLE gösterilir (kapak_gorseli_url/gorsel_url),
@@ -12,8 +15,8 @@ import { getBulten } from '../api-client.js';
 import { UYGULAMA } from '../config.js';
 import { ikon } from '../ikonlar.js';
 import {
-  $, $$, html, kacir, kisalt, rozet, tarih, gecenSure, guvenli, modal,
-  bosDurum, yukleniyor, uyariKutu, bilgiKutu
+  $, html, kacir, kisalt, tarih, guvenli,
+  bosDurum, yukleniyor, uyariKutu, param
 } from '../ui.js';
 import { koseDasiEkle } from '../dasi.js';
 
@@ -29,7 +32,8 @@ function kart(b) {
     .slice().sort((a, x) => (a.kaynak?.oncelik || 9) - (x.kaynak?.oncelik || 9))[0];
   const kapak = b.kapak_gorseli_url || enOnemli?.gorsel_url;
 
-  return `<article class="ds-bulten-kart" data-id="${kacir(b.id)}" style="cursor:pointer">
+  return `<a class="ds-bulten-kart" href="bulten-detay.html?id=${kacir(b.id)}"
+    aria-label="${kacir(kisalt(b.ozet, 90))} — kaydı aç">
     ${kapak ? `<div class="ds-bulten-kapak">
         <img src="${kacir(kapak)}" alt="" loading="lazy">
         ${enOnemli?.kaynak ? `<span class="ds-bulten-kapak-rozet ds-rozet ${TUR_RENK[enOnemli.kaynak.tur] || 'notr'}">
@@ -49,57 +53,27 @@ function kart(b) {
             <span>${kacir(kisalt(i.baslik, 78))}</span></div>`).join('')}
       </div>` : ''}
       <div class="ds-satiraralik" style="margin-top:auto;padding-top:6px">
-        <span class="ds-oneri-link">Detayı aç ${ikon('arrow')}</span>
+        <span class="ds-oneri-link">Kaydı aç ${ikon('arrow')}</span>
       </div>
     </div>
-  </article>`;
+  </a>`;
 }
 
-function gunGrubu(gun, kayitlar) {
+// Bir haftalık sayının başlığı. Tarih zaten Pazartesi olduğu için gün adı
+// doğrudan yazılabilir; en yeni sayı "Bu haftanın sayısı" olarak işaretlenir.
+function sayiGrubu(pazartesi, kayitlar, enYeniMi) {
   return `<section class="ds-bulten-gun">
     <div class="ds-bulten-gun-baslik">
-      ${ikon('calendar')}<span>${kacir(tarih(gun))}</span>
+      ${ikon('calendar')}<span>${kacir(UYGULAMA.bultenGonderimGunuAdi)}, ${kacir(tarih(pazartesi))}</span>
+      ${enYeniMi ? `<span class="ds-rozet yesil">Bu haftanın sayısı</span>` : ''}
       <span class="ds-rozet notr">${kayitlar.length} kayıt</span>
     </div>
     <div class="ds-bulten-grid">${kayitlar.map(kart).join('')}</div>
   </section>`;
 }
 
-function detayAc(b) {
-  const kapak = b.kapak_gorseli_url;
-  modal({
-    baslik: `Bülten · ${tarih(b.tarih)}`,
-    govde: `
-      ${kapak ? `<img src="${kacir(kapak)}" alt=""
-        style="width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:12px;margin-bottom:14px">` : ''}
-      <p style="font-size:16px">${kacir(b.ozet)}</p>
-      ${bilgiKutu('Bülten içeriği haber niteliğindedir ve onay kademesinden geçmeden gösterilir (PRD §4.7). Kalıcı referans için Bilgi Bankası kayıtlarına bakılmalıdır.')}
-      <h4 style="margin:18px 0 8px">İlgili mevzuat içerikleri</h4>
-      ${(b.icerikler || []).length
-        ? b.icerikler.map(i => `
-          <div class="ds-cevap-blok">
-            <div class="ds-satiraralik" style="margin-bottom:6px">
-              ${i.kaynak ? `<span class="ds-rozet ${TUR_RENK[i.kaynak.tur] || 'notr'}">
-                <span class="ds-kaynak-oncelik p${i.kaynak.oncelik}" style="width:16px;height:16px;font-size:10px">${i.kaynak.oncelik}</span>
-                ${kacir(i.kaynak.ad)}</span>` : ''}
-              ${rozet(i.durum)}
-            </div>
-            <strong>${kacir(i.baslik)}</strong>
-            <p style="margin:6px 0">${kacir(i.icerik)}</p>
-            <div class="ds-satir-meta">
-              <span>${ikon('clock')} Erişim: ${kacir(tarih(i.erisim_tarihi))}</span>
-              <span>sürüm ${kacir(i.versiyon)}</span>
-            </div>
-            <div class="ds-satir-aksiyon">
-              <a class="ds-btn kucuk" href="${kacir(i.url)}" target="_blank" rel="noopener noreferrer">
-                ${ikon('external')}Kaynağa git</a>
-            </div>
-          </div>`).join('')
-        : '<p class="ds-soluk">Bu bültene bağlı mevzuat içeriği kaydı yok.</p>'}`,
-    genislik: '700px'
-  });
-}
-
+// V30: kayıt detayı artık modalda değil, kendi sayfasında açılıyor —
+// bulten-detay.html?id=… (bkz. js/pages/bulten-detay.js). Kart doğrudan link.
 function uygula() {
   const q = filtre.arama.toLocaleLowerCase('tr-TR');
   const liste = tumKayitlar.filter(b =>
@@ -111,12 +85,14 @@ function uygula() {
 
   if (!liste.length) {
     html('#liste', bosDurum('Bu filtrelerle bülten kaydı bulunamadı',
-      'Tarih filtresini "Tüm günler" yapmayı dene.'));
+      'Hafta filtresini "Tüm haftalar" yapmayı dene.'));
     return;
   }
-  // Gün bazlı grupla, en yeni gün üstte (07 §3)
-  const gunler = [...new Set(liste.map(b => b.tarih))].sort().reverse();
-  html('#liste', gunler.map(g => gunGrubu(g, liste.filter(b => b.tarih === g))).join(''));
+  // Haftalık sayı bazlı grupla, en yeni sayı üstte (07 §3)
+  const haftalar = [...new Set(liste.map(b => b.tarih))].sort().reverse();
+  const enYeni = [...new Set(tumKayitlar.map(b => b.tarih))].sort().reverse()[0];
+  html('#liste', haftalar.map(h =>
+    sayiGrubu(h, liste.filter(b => b.tarih === h), h === enYeni)).join(''));
 }
 
 (async function baslat() {
@@ -126,14 +102,15 @@ function uygula() {
 
   html('#ds-icerik', `
     <div class="ds-sayfa-basligi">
-      <h1>Günlük Mevzuat Bülteni</h1>
-      <p>Her gün ${kacir(UYGULAMA.bultenTaramaSaati)}'da taranan kaynaklarda tespit edilen
-         yeni ve değişen içerik. Soru sormadan da güncel kalmak için.</p>
+      <h1>Haftalık Mevzuat Bülteni</h1>
+      <p>Her ${kacir(UYGULAMA.bultenGonderimGunuAdi)} ${kacir(UYGULAMA.bultenTaramaSaati)}'da
+         yayımlanır: bir hafta boyunca taranan kaynaklarda tespit edilen yeni ve değişen
+         içerik tek sayıda toplanır. Soru sormadan da güncel kalmak için.</p>
     </div>
-    ${uyariKutu('Prototipte bülten kayıtları sabittir — gerçek zamanlanmış tarama servisi Faz 2\'de devreye girer (11 §2). Bülten içeriği haber niteliğindedir, onay kademesinden geçmez (PRD §4.7).')}
+    ${uyariKutu(`Prototipte bülten kayıtları sabittir — her ${UYGULAMA.bultenGonderimGunuAdi} çalışan gerçek zamanlanmış tarama servisi Faz 2'de devreye girer (11 §2). Bülten içeriği haber niteliğindedir, onay kademesinden geçmez (PRD §4.7).`)}
     <div class="ds-filtreler">
       <input class="ds-girdi" id="f-arama" type="search" placeholder="Bültende ara…">
-      <select class="ds-girdi" id="f-tarih"><option value="">Tüm günler</option></select>
+      <select class="ds-girdi" id="f-tarih"><option value="">Tüm haftalar</option></select>
       <span class="ds-filtre-ozet" id="f-ozet"></span>
     </div>
     <div id="liste">${yukleniyor(2)}</div>`);
@@ -141,23 +118,23 @@ function uygula() {
 
   await guvenli(async () => {
     tumKayitlar = await getBulten();
-    const gunler = [...new Set(tumKayitlar.map(b => b.tarih))].sort().reverse();
+    const haftalar = [...new Set(tumKayitlar.map(b => b.tarih))].sort().reverse();
     const sel = $('#f-tarih');
-    for (const g of gunler) {
-      sel.insertAdjacentHTML('beforeend', `<option value="${kacir(g)}">${kacir(tarih(g))}</option>`);
+    for (const h of haftalar) {
+      sel.insertAdjacentHTML('beforeend',
+        `<option value="${kacir(h)}">${kacir(UYGULAMA.bultenGonderimGunuAdi)}, ${kacir(tarih(h))}</option>`);
     }
   }, { hedef: '#liste', mesaj: 'Bülten yüklenemedi.' });
+
+  const ilkHafta = param('hafta');
+  if (ilkHafta && [...$('#f-tarih').options].some(o => o.value === ilkHafta)) {
+    filtre.tarih = ilkHafta;
+    $('#f-tarih').value = ilkHafta;
+  }
 
   uygula();
 
   $('#f-arama').addEventListener('input', e => { filtre.arama = e.target.value; uygula(); });
   $('#f-tarih').addEventListener('change', e => { filtre.tarih = e.target.value; uygula(); });
 
-  $('#liste').addEventListener('click', e => {
-    const kart = e.target.closest('[data-id]');
-    if (!kart) return;
-    if (e.target.closest('a')) return; // kaynak linkine tıklandıysa modal açma
-    const b = tumKayitlar.find(x => x.id === kart.dataset.id);
-    if (b) detayAc(b);
-  });
 })();

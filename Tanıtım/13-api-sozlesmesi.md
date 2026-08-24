@@ -39,8 +39,28 @@ Her fonksiyon, backend'de karşılığı olacak bir REST endpoint'i temsil eder.
 | `getEtiketler()` | `GET /api/etiketler` | Tag listesi |
 | `postEtiket({ad, kategori})` / `guncelleEtiket(id, {...})` | `POST` \| `PATCH /api/etiketler/:id` | Tag yönetimi (Admin) |
 | `getMetrikler()` | `GET /api/metrikler` | Metrik paneli (genel + Bilgi Uzmanı bazlı) |
-| `getBulten({tarih})` | `GET /api/bulten` | Günlük Mevzuat Bülteni kayıtları |
+| `getBulten({tarih})` | `GET /api/bulten` | Haftalık Mevzuat Bülteni kayıtları |
 | `getMevcutKullanici()` | `GET /api/me` | Oturum açan kullanıcı + rolü (SSO/mock login) |
+
+## 2.0. Şirkete Özel İçerik Erişimi (Ç8 — tüm okuma/yazma uçlarını bağlar)
+
+Aşağıdaki uçlar, çağıran kullanıcının kimliğine göre **sunucu tarafında** filtrelenir.
+İstemci filtresi olarak uygulanması yeterli değildir:
+
+| Uç | Kural |
+|---|---|
+| `GET /api/sorular` | `gizlilik_sinifi ∈ {sirkete_ozel, kisisel_veri}` olan kayıtlar yalnızca şirketin `mt_ids`/`ogy_id` üyelerine, Bilgi Uzmanı/Admin'e ve sorunun sahibine döner |
+| `GET /api/sorular/:id` | Aynı kural; yetkisiz erişim **403** döner (liste dışı bırakmak yeterli değil) |
+| `POST /api/sorular` | `sirket_id` yalnızca kullanıcının atandığı bir şirket olabilir, aksi hâlde **403** |
+| `POST /api/sorular/:id/derin-arastirma` | Görülemeyen soru için tetiklenemez |
+| `GET /api/sirketler` | Şirket kayıtları herkese döner; `soru_sayisi` / `know_how_sayisi` gibi hacim alanları erişilebilir içerikle sınırlıdır. Satır başına `erisim: boolean` döner |
+| `GET /api/sirketler/:id` | Sayfa döner; `akis` ve `ozet` erişime göre daralır, yanıt kökünde `erisim: boolean` taşır |
+| `GET /api/know-how` | Yalnızca kullanıcının atandığı şirketlerin notları |
+| `POST /api/sirketler/:id/know-how` | Atanmamış şirkete yazma **403** |
+
+Muafiyet: `bilgi_uzmani` ve `admin` rolleri tüm şirketleri görür — eskalasyon havuzu,
+doğrulama kuyruğu ve flag akışı bu rollerin tam görüşü üzerine kuruludur.
+Ayrıntı ve gerekçe: PRD §4.1, Mimari §8, KVKK §5 (FR-KVKK-6), NOTLAR.md §34.
 
 ## 2.1. Ek Fonksiyonlar (Vibe Coding Sürecinde Onaylanmıştır)
 
@@ -71,7 +91,7 @@ endpoint. Hepsi geriye uyumludur, mevcut fonksiyonların imzasını değiştirme
 | Fonksiyon | Karşılık Gelen Endpoint | Neden gerekli | Kullanan ekran |
 |---|---|---|---|
 | `guncelleKBKaydi(id, {baslik, icerik})` | `PATCH /api/kb-kayitlari/:id` | **PRD §4.6 adım 3** akışı zorunlu kılıyor: "Bilgi Uzmanı bilgiyi inceler, **günceller**". `05 §6` önceki sürümün saklanmasını istiyor. Bu fonksiyon olmadan flag akışı kapanmaz. Backend, güncellemede önceki sürümü `surum_gecmisi[]` olarak saklamalıdır (kim, ne zaman, eski içerik). | `raporlanan.html`, `bilgi-bankasi.html` |
-| `getKnowHowNotlari({sirket_id, durum})` | `GET /api/know-how` | Sözleşmede `postKnowHow` (yazma) ve `getSirketSayfasi` (tek şirket) var; **tüm şirketleri kapsayan çapraz liste** yok. Know-how Notları ekranı bunu gerektiriyor. FR-10'un şirket-içi görünümü değişmez, bu onun üstüne gelen bir görünümdür. | `know-how.html` |
+| `getKnowHowNotlari({sirket_id, durum})` | `GET /api/know-how` | Sözleşmede `postKnowHow` (yazma) ve `getSirketSayfasi` (tek şirket) var; **tüm şirketleri kapsayan çapraz liste** yok. Know-how Notları ekranı bunu gerektiriyor. FR-10'un şirket-içi görünümü değişmez, bu onun üstüne gelen bir görünümdür. Ç8 ile birlikte yanıt, çağıran kullanıcının atanmış olduğu şirketlerle sınırlanır (Bilgi Uzmanı/Admin hariç). | `know-how.html` |
 | `getGeribildirimOzeti({hedef_tip, hedef_id})` | `GET /api/geribildirim?hedef_tip=&hedef_id=` | Sözleşmede `postGeribildirim` (yazma) var, **okuma yok**. Bir cevabın/KB kaydının kaç onay-kaç red aldığını ve mevcut kullanıcının kendi işaretini göstermek için gerekli. Dönen şekil: `{onay: sayı, red: sayı, benim: 'onay'\|'red'\|null}`. | `bilgi-bankasi.html` |
 | `getMevzuatKaynaklar()` | `GET /api/mevzuat-kaynaklar` | Ayarlar ekranında (FR-23) mevzuat kaynak kataloğunu salt-okur listelemek için. `MevzuatKaynak` kayıtlarını `oncelik` sırasıyla döndürür. | `ayarlar.html` |
 

@@ -18,7 +18,7 @@ Datassist çalışanlarının mevzuat sorularına ve şirkete özel operasyonel 
 | Doğrulanmış (Verified) | Bir Bilgi Uzmanı tarafından cevaplanmış ya da onaylanmış içeriğin taşıdığı statü |
 | KB Kaydı | Onay kademesinden geçmiş, arama ve referanslamada kaynak olarak kullanılan kalıcı bilgi birimi |
 | Tag | Soru ve KB kayıtlarını sınıflandıran etiket |
-| Bülten | Günlük otomatik tarama sonucunda tespit edilen yeni/değişen mevzuat içeriğinin toplandığı ekran |
+| Bülten | Otomatik tarama sonucunda tespit edilen yeni/değişen mevzuat içeriğinin **haftalık sayı** hâlinde toplandığı ekran (her Pazartesi) |
 | MT | Müşteri Temsilcisi — belirli müşteri şirketlerle ilgilenen operasyon çalışanı |
 | OGY | Operasyon Genel Yöneticisi |
 
@@ -41,7 +41,9 @@ Not: Eskalasyon havuzu **kişiye atanmaz** — Göksel Bey ve Tuğçe Kulaksız 
 4. Eşleşme yoksa: **"Bu konuda kayıtlı bilgi bulunamadı"** — uydurma cevap üretilmez.
 5. Kullanıcı isterse bu noktada **Derin Araştırma**'yı tetikleyebilir (bkz. §4.5).
 
-**Şirket özelinde görünürlük:** Bir soru şirketle ilişkilendirilmişse, bu soru — etiketleri ve cevabıyla birlikte — otomatik olarak o şirketin **Şirket Sayfası**na yansır. Bu görünürlük soruyu soran kişiyle sınırlı değildir: örneğin bir MT Işıldak Lojistik hakkında soru sorduğunda, daha sonra o şirketin sayfasını açan **herhangi biri** (yeni bir MT, destek amaçlı bakan bir çalışan, vb.) bu soruyu, cevabını ve etiketlerini görebilir. Bilgi, kişiye değil şirkete bağlı kalır (Vizyon, Ürün İlkesi #5 — devir teslim sorunsuz olmalı).
+**Şirket özelinde görünürlük:** Bir soru şirketle ilişkilendirilmişse, bu soru — etiketleri ve cevabıyla birlikte — otomatik olarak o şirketin **Şirket Sayfası**na yansır. Bu görünürlük soruyu **soran kişiyle** sınırlı değildir: bilgi kişiye değil şirkete bağlı kalır (Vizyon, Ürün İlkesi #5 — devir teslim sorunsuz olmalı). Örneğin bir MT Işıldak Lojistik hakkında soru sorduğunda, o şirkete sonradan atanan yeni bir MT bu soruyu, cevabını ve etiketlerini görür.
+
+**Görünürlük, şirketin atanmış ekibiyle sınırlıdır (Ç8):** Şirket kaydı ve şirket sayfası herkese açıktır; **şirkete özel içerik** açık değildir. `gizlilik_sinifi: sirkete_ozel` veya `kisisel_veri` olarak işaretlenmiş sorular ve know-how notları yalnızca o şirketin **atanmış MT'leri (`mt_ids`, çoğul — bir kişi birden fazla şirkette MT olabilir), OGY'si, Bilgi Uzmanı ve Admin** tarafından görülür; soruyu soran kişi kendi sorusunu her durumda görür. `gizlilik_sinifi: genel` mevzuat soruları şirketle ilişkili olsa da herkese açık kalır. Bilgi Uzmanı/Admin muafiyeti zorunludur: cevaplayan ve onaylayan taraf oldukları için kısıtlanırlarsa eskalasyon havuzu ve doğrulama kuyruğu işlemez.
 
 ### 4.2 Cevap Yeterli → Resolve ve KB Kaydı
 Kullanıcı cevabı yeterli işaretler → soru çözüldü olur → isteğe bağlı olarak KB'ye öneri gönderilir → Bilgi Uzmanı havuzundan biri onaylar/reddeder → onaylanan kayıt yayına girer ve **verified** statüsü taşır.
@@ -64,22 +66,27 @@ Kullanıcı cevabı yetersiz işaretler → soru **ortak havuza** düşer → ha
 ### 4.6 Rapor / Flag Akışı
 1. Herhangi bir kullanıcı (örn. bir MT), daha önce cevaplanmış bir sorunun **güncelliğini yitirdiğini** fark ederse "flag" ile bildirir.
 2. Bu bildirim, o soruyu cevaplayan/onaylayan **Bilgi Uzmanı havuzuna** geri döner (kişiye özel değil, havuz geneline).
-3. Bilgi Uzmanı bilgiyi inceler, günceller.
-4. Güncellenmiş cevap sistemde gösterilir; flag kapanır.
+3. Havuzdaki bir Bilgi Uzmanı raporu **incelemeye alır** — bu aşamada rapor "İnceleniyor" olur ve kimin incelediği görünür.
+4. Uzman inceleme aşamasında iki karardan birini verir:
+   - **Bilgiyi güncelle** → içerik düzeltilir (KB kaydında önceki sürüm saklanır), rapor "Kapandı · Güncellendi" olur.
+   - **Değişiklik gerekmedi** → uzman gerekçesini (ve varsa dayanak kaynağını) yazar, raporu bildiren MT'ye bildirim olarak iletilir, rapor "Kapandı · Değişiklik gerekmedi" olur.
+5. Her iki karar da raporu kapatır; hangi kararla kapandığı kapanmış kayıtta ayrı ayrı okunabilir.
 
-### 4.7 Günlük Mevzuat Bülteni
-1. Her gün belirli bir saatte (örn. 09:00) sistem, öncelik sırasına göre mevzuat kaynaklarını tarar.
+### 4.7 Haftalık Mevzuat Bülteni
+1. Sistem, öncelik sırasına göre mevzuat kaynaklarını düzenli olarak tarar.
 2. Önceki taramayla karşılaştırılır; yeni veya değişen içerik tespit edilir.
-3. Tespit edilen içerik **Bülten** ekranına eklenir (kaynak, tarih, özet ile).
+3. Tespit edilen içerik birikir ve **her Pazartesi** belirli bir saatte (örn. 09:00) tek bir **haftalık bülten sayısı** olarak yayımlanır (kaynak, tarih, özet ile).
 4. Kullanıcılar soru sormadan da Bülten'i açarak güncel kalabilir.
-5. Bülten içeriği haber niteliğindedir; **onay kademesinden geçmesi gerekmez** — doğrudan gösterilir. (Bu, KB'ye kalıcı kayıt akışından farklıdır: Bülten "bugün şunlar değişti" bilgisini anında iletir, KB ise onaylanmış kalıcı referans kaynağıdır.) İstenirse ekip bu davranışı değiştirip Bülten içeriğini de onaydan geçirmeyi tercih edebilir — bu bir zorunluluk değil, bir tasarım tercihidir.
+5. Bülten içeriği haber niteliğindedir; **onay kademesinden geçmesi gerekmez** — doğrudan gösterilir. (Bu, KB'ye kalıcı kayıt akışından farklıdır: Bülten "bu hafta şunlar değişti" bilgisini toplu hâlde iletir, KB ise onaylanmış kalıcı referans kaynağıdır.) İstenirse ekip bu davranışı değiştirip Bülten içeriğini de onaydan geçirmeyi tercih edebilir — bu bir zorunluluk değil, bir tasarım tercihidir.
 
 ### 4.8 Durum Makinesi
 ```
 Soru:      Açık → Otomatik cevaplandı → { Çözüldü | Eskale edildi }
                                           Eskale edildi → Havuzdan Uzman Cevapladı → Çözüldü (verified)
 KB Kaydı:  Öneri (taslak) → Onay bekliyor → { Yayında (verified) | Reddedildi }
-Flag:      Açık → Bilgi Uzmanı İnceliyor → Güncellendi / Kapatıldı
+Flag:      Açık → Bilgi Uzmanı İnceliyor → Kapandı { sonuç: Güncellendi | Değişiklik gerekmedi }
+           · "İncelemeye al" Açık aşamasının tek aksiyonudur; karar İnceleniyor aşamasında verilir.
+           · Kapanış sonucu ayrı bir alanda (`sonuc`) saklanır, kapanmış kayıtta durumun yanında gösterilir.
 ```
 
 ## 5. Fonksiyonel Gereksinimler
@@ -94,13 +101,13 @@ Flag:      Açık → Bilgi Uzmanı İnceliyor → Güncellendi / Kapatıldı
 - FR-7: Bilgi Uzmanı'nın AI cevabını verified'a yükseltmesi
 - FR-8: Onay kademesi — tüm içerik için tek tip (kullanıcı üretimi + otomatik çekilen mevzuat içeriği dahil)
 - FR-9: Rapor/Flag mekanizması (havuza döner, §4.6)
-- FR-10: Şirket sayfası — **o şirketle ilişkilendirilmiş tüm sorular, cevaplar ve etiketler** (kim sorduğuna bakılmaksızın) + know-how notları tek ekranda; erişim herhangi bir kullanıcıya açıktır, atanmış MT ile sınırlı değildir
+- FR-10: Şirket sayfası — **o şirketle ilişkilendirilmiş tüm sorular, cevaplar ve etiketler** (kim sorduğuna bakılmaksızın) + know-how notları tek ekranda. Sayfanın kendisi ve şirket kaydı herhangi bir kullanıcıya açıktır; **şirkete özel içerik** (sirkete_ozel/kisisel_veri sorular + know-how notları) o şirketin atanmış MT'leri, OGY'si ve Bilgi Uzmanı/Admin ile sınırlıdır (Ç8, bkz. §4.1). Kısıt "kim sordu" değil, "şirkete kim atanmış" üzerinden çalışır — MT değişiminde yeni MT tüm geçmişi görür
 - FR-11: Tag yönetimi (Admin)
 - FR-12: Rol bazlı erişim (Operasyon Uzmanı / Bilgi Uzmanı / Admin)
 - FR-13: Mevzuat kaynaklarından günlük otomatik veri çekme
 - FR-14: Temel metrik paneli (soru hacmi, çözüm oranı, eskalasyon oranı)
 - FR-14b: **Bilgi Uzmanı bazlı istatistikler** — havuzdaki her uzmanın (örn. Göksel Bey, Tuğçe Kulaksız) ortalama cevaplama süresi, cevapladığı soru sayısı gibi kişi bazlı performans verisi tutulur ve metrik panelinde görülebilir
-- FR-15: Günlük Mevzuat Bülteni
+- FR-15: Haftalık Mevzuat Bülteni
 - FR-16: Mobil deneyim (web ile eş zamanlı, aynı işlevsellik)
 - FR-21: Bilgi Bankası ekranı — onaylı/yayındaki tüm KB kayıtlarının merkezi, aranabilir listesi (Operasyon Uzmanı salt görüntüler; Bilgi Uzmanı Havuzu ve Admin ekleyip düzenleyebilir)
 - FR-24: **Sorular ekranı** — herkesin sorduğu tüm sorular (onay bekleyenler dahil) görünür, "Sadece Benimkiler" filtresiyle kişiye özel daraltılabilir. **KVKK maskeleme kuralı burada da geçerlidir** (bkz. 04-KVKK §4) — ham soru/cevapta kişisel veri varsa maskeli gösterilir, bu ekranın herkese açık olması maskelemeyi devre dışı bırakmaz.

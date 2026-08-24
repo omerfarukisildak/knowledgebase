@@ -46,18 +46,19 @@ MT / kullanıcı
    ↓
 Şirket sayfası açılır — soru, cevap, etiket, know-how
    ↓
-Yeni soru sorulursa → otomatik sayfaya eklenir, herkes görür
+Yeni soru sorulursa → otomatik sayfaya eklenir, şirketin atanmış ekibi görür
 ```
 
 - Bir kullanıcı bir şirketle ilişkili soru sorduğunda, bu soru + cevap + etiketler otomatik olarak o şirketin sayfasına yansır.
-- Bu görünürlük **kim sorduğuna bakılmaksızın** geçerlidir — yeni bir MT, eski MT'nin sorduğu soruları da görür (devir teslim senaryosu); Işıldak Lojistik hakkında soru soran biri, sonradan o sayfayı açan herkes tarafından görülebilir.
+- Bu görünürlük **kim sorduğuna bakılmaksızın** geçerlidir — yeni bir MT, eski MT'nin sorduğu soruları da görür (devir teslim senaryosu); aynı şirkete atanmış diğer MT'ler de görür.
+- **Ç8 sınırı:** Görünürlük şirketin atanmış ekibiyle çerçevelenir. Şirkete özel sorular ve know-how notları yalnızca o şirketin MT'leri (`mt_ids`), OGY'si ve Bilgi Uzmanı/Admin tarafından görülür; atanmamış bir kullanıcı şirket sayfasını açabilir ama bu içeriği görmez, yerine "şirkete özel içerik gizli" bilgilendirmesi ve iletişim kurabileceği ekip listesini görür. Genel mevzuat soruları herkese açıktır.
 - Kişisel veri içeren içerik, şirket sayfasında da maskelenmiş gösterilir (bkz. KVKK dokümanı §5).
 
 ## 4. Ek Akışlar (Metinsel Özet)
 
 **Derin Araştırma (PRD §4.5):** Soru etiketine göre önceden tanımlı, güvenilir kaynaklara AI gider, referanslı bir cevap üretir → kullanıcı onay/red işaretler → Bilgi Uzmanı onaylarsa verified'a yükselir.
 
-**Günlük Mevzuat Bülteni (PRD §4.7):** Her gün belirli bir saatte sistem kaynakları tarar → yeni/değişen içerik Bülten'e eklenir → kullanıcı soru sormadan da güncel kalır (onay kademesi gerekmez, haber niteliğinde).
+**Haftalık Mevzuat Bülteni (PRD §4.7):** Her Pazartesi belirli bir saatte sistem bir haftalık kaynak taramasını yayımlar → yeni/değişen içerik o haftanın Bülten sayısına eklenir → kullanıcı soru sormadan da güncel kalır (onay kademesi gerekmez, haber niteliğinde).
 
 **Admin Yolculuğu:** Tag taksonomisi yönetimi (ekleme/birleştirme/pasife alma), şirket kayıtlarının yönetimi, metrik panelinin (genel + Bilgi Uzmanı bazlı istatistikler) izlenmesi.
 

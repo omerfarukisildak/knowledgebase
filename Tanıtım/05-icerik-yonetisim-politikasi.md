@@ -12,7 +12,7 @@ Bilgi Bankası'ndaki içeriğin doğruluğunu, güncelliğini ve tutarlılığı
 | Bilgi Uzmanı'nın doğrudan girdiği içerik | Bilgi Uzmanı | Bilgi Uzmanı Havuzu'ndan bir diğeri (öz-onay istisnası için bkz. PRD Açık Sorular) |
 | Günlük scraper (mevzuat kaynakları) | Sistem (otomatik) | Bilgi Uzmanı Havuzu |
 | Derin Araştırma sonucu | Sistem (AI) | Bilgi Uzmanı Havuzu |
-| Günlük Bülten | Sistem (otomatik) | Onay gerekmez (haber niteliğinde, PRD §4.7) |
+| Haftalık Bülten | Sistem (otomatik) | Onay gerekmez (haber niteliğinde, PRD §4.7) |
 
 **Temel ilke (Vizyon, İlke #2):** Kaynağın türü onay ihtiyacını değiştirmez — Bülten dışında her içerik aynı onay kapısından geçer.
 

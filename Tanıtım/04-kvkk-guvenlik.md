@@ -5,7 +5,7 @@
 
 ## 1. Amaç ve Kapsam
 
-Sistem, bordro operasyonları bağlamında çalıştığı için soru-cevap akışının içinden kişisel veri geçme ihtimali yüksektir (örnek: "Ahmet Yılmaz'ın doğum izni bordrosunda..."). Bu doküman, bu tür verinin nasıl tespit edileceğini, sınıflandırılacağını, maskeleneceğini ve korunacağını tanımlar.
+Sistem, bordro operasyonları bağlamında çalıştığı için soru-cevap akışının içinden kişisel veri geçme ihtimali yüksektir (örnek: "Ahmet Korkmaz'ın doğum izni bordrosunda..."). Bu doküman, bu tür verinin nasıl tespit edileceğini, sınıflandırılacağını, maskeleneceğini ve korunacağını tanımlar.
 
 ## 2. Kişisel Veri Kategorileri (Asgari Kapsam)
 
@@ -45,7 +45,10 @@ Sistem sınıfı **otomatik önerir**; soruyu soran kullanıcı ve onaylayan Bil
 
 - Ham (maskesiz) PII'ye erişim, rol bazlı kısıtlanır — sadece gerekli rol/yetkiye sahip kullanıcılar görebilir.
 - Ham PII'ye her erişim ayrıca **audit log**'a yazılır (bkz. §6) — "kim, ne zaman, hangi kaydın maskesiz hâlini gördü" izlenebilir olmalıdır.
-- Şirket sayfası görünürlüğü genele açık olsa da (bkz. PRD §4.1, Mimari §8), bu görünürlük **maskelenmiş** içerik üzerinden çalışır — kişisel veri içeren bir soru şirket sayfasında da maskeli görünür.
+- Şirket sayfasının kendisi genele açık olsa da (bkz. PRD §4.1, Mimari §8), bu görünürlük **maskelenmiş** içerik üzerinden çalışır — kişisel veri içeren bir soru şirket sayfasında da maskeli görünür.
+- **FR-KVKK-6 (Ç8) — şirket bazlı yetkilendirme:** Maskeleme tek başına yeterli değildir; şirkete özel içerik ayrıca **şirketin atanmış ekibiyle** sınırlıdır. `gizlilik_sinifi` değeri `sirkete_ozel` veya `kisisel_veri` olan sorular ve tüm know-how notları yalnızca o şirketin atanmış MT'leri (`Sirket.mt_ids`), OGY'si (`Sirket.ogy_id`), Bilgi Uzmanı ve Admin tarafından görülebilir. Kural veri erişim katmanında uygulanır; liste, arama, asistan cevabı ve doğrudan kayıt erişimi aynı kapıdan geçer (Mimari §8).
+- Bu kısıt **kişi bazlı değil atama bazlıdır**: aynı şirkete atanmış tüm MT'ler birbirlerinin notlarını görür (devir teslim gereği, Vizyon İlke #5), farklı şirketin ekibi görmez. Bir kişi birden fazla şirkette MT/OGY olabilir.
+- Atanmamış bir kullanıcının şirkete özel içeriğe gerekçeli geçici erişimi ("break-glass") bu turda **kapsam dışı** bırakıldı. Eklenmesi hâlinde erişim §6'daki audit log'a maskesiz PII erişimiyle aynı ayrıntıda yazılmalıdır.
 
 ## 6. Denetim Kaydı (Audit Log)
 

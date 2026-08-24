@@ -62,9 +62,11 @@ function ciz(kaynaklar) {
     </div>
 
     <div class="ds-kart">
-      <div class="ds-kart-baslik">${ikon('mail')}<h3>Günlük Mevzuat Bülteni</h3></div>
+      <div class="ds-kart-baslik">${ikon('mail')}<h3>Haftalık Mevzuat Bülteni</h3></div>
       <div class="ds-tablo-sarici"><table class="ds-tablo">
         <tbody>
+          <tr><td>Yayım periyodu</td><td class="ds-mono">Haftalık</td></tr>
+          <tr><td>Yayım günü</td><td class="ds-mono">${kacir(UYGULAMA.bultenGonderimGunuAdi)}</td></tr>
           <tr><td>Tarama saati</td><td class="ds-mono">${kacir(UYGULAMA.bultenTaramaSaati)}</td></tr>
           <tr><td>Onay kademesi</td><td>${rozet('kapandi')} Gerekmez —
             bülten haber niteliğindedir (PRD §4.7)</td></tr>

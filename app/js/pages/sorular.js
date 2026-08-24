@@ -60,8 +60,7 @@ function kisiselVeriIsaretiHTML(sinif) {
 }
 
 function gorunumSorulariniHazirla(sorular) {
-  const kullanicilar = Object.values(kullanicilarHaritasi);
-  if (!kullanicilar.length || !sirketHavuzu.length || !etiketHavuzu.length) return sorular;
+  if (!etiketHavuzu.length) return sorular;
 
   // Aynı soru metninin farklı durumlarda veya tekrar gönderimlerle oluşan
   // kopyalarından yalnızca en güncel olanı listede gösterilir.
@@ -74,22 +73,17 @@ function gorunumSorulariniHazirla(sorular) {
   });
 
   return benzersiz.map((soru, sira) => {
-    // Kullanıcılar dönüşümlü atanır; böylece aynı kişi iki satır üst üste gelmez.
-    const soran = kullanicilar[sira % kullanicilar.length];
-    const sirket = sirketHavuzu.find(s => s.id === soru.sirket_id) || sirketHavuzu[sira % sirketHavuzu.length];
+    // Ç8: soran ve şirket artık DÖNÜŞÜMLÜ ATANMIYOR. Erişim kuralı şirket
+    // atamasına ve soran kimliğine bağlı olduğu için kozmetik doldurma,
+    // gerçekte erişilemeyen bir şirketin adını satıra basıyordu. Etiket
+    // doldurma kozmetik kalır (erişimle ilgisi yok).
     const mevcutEtiketler = (soru.tag_id || []).filter(id => etiketHavuzu.some(e => e.id === id));
     const tagId = [...mevcutEtiketler];
     for (let ofset = 0; tagId.length < Math.min(2, etiketHavuzu.length); ofset += 1) {
       const aday = etiketHavuzu[(sira * 2 + ofset) % etiketHavuzu.length].id;
       if (!tagId.includes(aday)) tagId.push(aday);
     }
-    return {
-      ...soru,
-      soran_id: soran.id,
-      sirket_id: sirket.id,
-      tag_id: tagId,
-      durum: soru.durum
-    };
+    return { ...soru, tag_id: tagId };
   });
 }
 
@@ -100,6 +94,11 @@ function filtreHTML() {
         <span class="aktif">${ikon('doc')} Liste</span>
       </div>
       <div class="ds-soru-araclar-sag">
+        <label class="ds-soru-arama">
+          ${ikon('search')}
+          <input id="f-arama" type="search" placeholder="Sorularda ara" autocomplete="off" aria-label="Sorularda ara">
+          <kbd>⌘ K</kbd>
+        </label>
         <button class="ds-btn ds-filtre-ac" type="button" data-filtre-ac aria-expanded="false">
           ${ikon('filter')} Filtreler
         </button>
@@ -123,6 +122,17 @@ function filtreHTML() {
   </section>`;
 }
 
+/**
+ * V41: "Uzman bekliyor · 1 cevap" çelişkisini kaldırır. Eskale edilmiş soruda
+ * duran kayıt bir cevap değil, Dasi'nin sonuçsuz denemesidir (bulunamadi:true).
+ */
+function cevapOzeti(q) {
+  const gercek = q.gercek_cevap_sayisi ?? q.cevap_sayisi ?? 0;
+  if (gercek) return `${gercek} cevap`;
+  if (q.durum === 'eskale_edildi') return 'cevap yok · uzman bekliyor';
+  return q.deneme_sayisi ? 'Dasi kayıt bulamadı' : 'cevap yok';
+}
+
 function soruSatiri(q) {
   const sirket = sirketHavuzu.find(s => s.id === q.sirket_id);
   const soran = kullanicilarHaritasi[q.soran_id];
@@ -136,12 +146,15 @@ function soruSatiri(q) {
     <div class="ds-soru-konu" data-kolon="Soru">
       <span>
         <strong title="${kacir(q.metin)}">${kacir(kisalt(q.metin, 84))}</strong>
-        <small>${q.cevap_sayisi || 0} cevap${q.flag_sayisi ? ` · ${q.flag_sayisi} rapor` : ''}</small>
+        <small>${cevapOzeti(q)}${q.flag_sayisi ? ` · ${q.flag_sayisi} rapor` : ''}</small>
       </span>
     </div>
     <div class="ds-soru-sirket" data-kolon="Şirket">
-      <span class="ds-mini-avatar">${kacir((sirket?.ad || '—').slice(0, 1))}</span>
-      <span>${kacir(sirket?.ad || '—')}</span>
+      ${sirket
+        ? `<span class="ds-mini-avatar">${kacir(sirket.ad.slice(0, 1))}</span>
+           <span>${kacir(sirket.ad)}</span>`
+        : `<span class="ds-mini-avatar genel">${ikon('book')}</span>
+           <span class="ds-soru-sirket-genel">Genel mevzuat</span>`}
     </div>
     <div class="ds-soru-durum" data-kolon="Durum">${rozet(q.durum)}</div>
     <div class="ds-soru-tarih" data-kolon="Oluşturuldu">${ikon('clock')}<span>${kacir(gecenSure(q.created_at))}</span></div>
@@ -229,14 +242,34 @@ function uygula() {
 
 /* ── Soru detay modalı — tam cevap etkileşimi ────────────────────────────── */
 
+/** Dasi'nin sonuçsuz denemesi — cevap değil, havuza düşme gerekçesi (V41). */
+function denemeBlogu(c) {
+  return `<div class="ds-cevap-blok ds-soru-deneme-kart">
+    <div class="ds-soru-deneme-ust">
+      <span class="ds-soru-deneme-ikon">${ikon('sparkle')}</span>
+      <span><strong>Dasi kayıt bulamadı</strong>
+        <small>Otomatik tarama sonuçsuz kaldı — soru uzman havuzuna yönlendirildi</small></span>
+      <span class="ds-soru-cevap-tarih">${ikon('clock')} ${kacir(tarihSaat(c.created_at))}</span>
+    </div>
+    <p>${kacir(c.metin || 'Bu konuda kayıtlı bilgi bulunamadı.')}</p>
+  </div>`;
+}
+
 function cevapBlogu(c, q, sira = 0) {
-  // Sorular ekranındaki yanıtlar uzman havuzundan gelir. Mock cevabın eski
-  // otomatik tip/cevaplayan alanını göstermeyip iki Bilgi Uzmanına dengeli dağıt.
-  const uzmanlar = ['Göksel Bey', 'Tuğçe Kulaksız']
-    .map(ad => Object.values(kullanicilarHaritasi).find(k => k.ad === ad))
-    .filter(Boolean);
-  const dagitim = [...q.id].reduce((toplam, harf) => toplam + harf.charCodeAt(0), 0) + sira;
-  const cevaplayan = uzmanlar[dagitim % uzmanlar.length] || kullanicilarHaritasi.u3 || kullanicilarHaritasi.u4;
+  // V41: Cevabın sahibi ARTIK UYDURULMUYOR. Önceki sürüm tip/cevaplayan_id'yi
+  // yok sayıp her kaydı iki Bilgi Uzmanına dağıtıyordu; bu yüzden Dasi'nin
+  // otomatik denemesi de "doğrulanmış uzman cevabı" gibi görünüyor, "Uzman
+  // bekliyor" rozetiyle çelişiyordu. Artık kaynak veriden okunuyor.
+  if (c.bulunamadi) return denemeBlogu(c);
+
+  const otomatik = c.tip === 'otomatik' || c.tip === 'derin_arastirma';
+  const cevaplayan = c.cevaplayan_id ? kullanicilarHaritasi[c.cevaplayan_id] : null;
+  const ad = cevaplayan?.ad || (otomatik ? 'Dasi' : 'Bilgi Uzmanı');
+  const unvan = cevaplayan
+    ? kullaniciUnvani(cevaplayan)
+    : (c.tip === 'derin_arastirma' ? 'Derin Araştırma · yapay zekâ' : 'Yapay zekâ asistanı');
+  // Doğrulama tiki yalnızca gerçekten verified kayıtta.
+  const dogrulanmis = c.verified === true;
 
   // Bazı seed cevaplar ilk satırda sorunun kendisini tekrar ediyor. Modalın
   // başlığında zaten görüldüğü için yalnızca gerçek cevap metni bırakılır.
@@ -277,14 +310,16 @@ function cevapBlogu(c, q, sira = 0) {
   return `<div class="ds-cevap-blok ds-soru-cevap-kart">
     <div class="ds-soru-cevap-ust">
       <div class="ds-soru-cevap-uzman">
-        ${kullaniciAvatarHTML(cevaplayan, 'ds-soru-cevap-avatar')}
+        ${cevaplayan
+          ? kullaniciAvatarHTML(cevaplayan, 'ds-soru-cevap-avatar')
+          : `<span class="ds-soru-cevap-avatar ds-dasi-avatar" role="img" aria-label="Dasi">${ikon('sparkle')}</span>`}
         <span>
           <span class="ds-kisi-ad-satir">
-            <strong>${kacir(cevaplayan?.ad || 'Bilgi Uzmanı')}</strong>
-            <span class="ds-uzman-dogrulama" role="img" aria-label="Doğrulanmış uzman"
-              title="Doğrulanmış uzman">${ikon('check')}</span>
+            <strong>${kacir(ad)}</strong>
+            ${dogrulanmis ? `<span class="ds-uzman-dogrulama" role="img" aria-label="Doğrulanmış cevap"
+              title="Doğrulanmış cevap">${ikon('check')}</span>` : ''}
           </span>
-          <small class="ds-kisi-unvan">${kacir(kullaniciUnvani(cevaplayan))}</small>
+          <small class="ds-kisi-unvan">${kacir(unvan)}</small>
         </span>
       </div>
       <span class="ds-soru-cevap-tarih">${ikon('clock')} ${kacir(tarihSaat(c.created_at))}</span>
@@ -317,7 +352,11 @@ async function soruDetayAc(id) {
   const etk = (q.tag_id || []).map(t => etiketHavuzu.find(e => e.id === t)).filter(Boolean);
   const gizlilik = GIZLILIK_SINIFLARI.find(g => g.id === q.gizlilik_sinifi);
   const paylasimKapsami = q.gizlilik_sinifi === 'sirkete_ozel' ? gizlilik?.ad : 'Genel';
-  const cevapSayisi = q.cevaplar.length;
+  // V41: denemeler cevap sayısına girmez; başlık "Cevaplar 1 kayıt" derken
+  // ekranda yalnızca Dasi'nin sonuçsuz denemesi duruyordu.
+  const gercekCevaplar = q.cevaplar.filter(c => !c.bulunamadi);
+  const denemeler = q.cevaplar.filter(c => c.bulunamadi);
+  const cevapSayisi = gercekCevaplar.length;
 
   const govde = `
     <section class="ds-soru-detay-bolum ds-soru-soru">
@@ -354,11 +393,13 @@ async function soruDetayAc(id) {
       </div>
     </section>
 
-    ${cevapSayisi ? `<section class="ds-soru-detay-bolum ds-soru-cevaplar">
+    ${cevapSayisi || denemeler.length ? `<section class="ds-soru-detay-bolum ds-soru-cevaplar">
       <div class="ds-soru-detay-bolum-baslik">
-        <h3>Cevaplar</h3><span>${cevapSayisi} kayıt</span>
+        <h3>${cevapSayisi ? 'Cevaplar' : 'Otomatik tarama'}</h3>
+        <span>${cevapSayisi ? `${cevapSayisi} kayıt` : 'cevap yok'}</span>
       </div>
-      ${q.cevaplar.map((c, i) => cevapBlogu(c, q, i)).join('')}
+      ${denemeler.map(c => cevapBlogu(c, q)).join('')}
+      ${gercekCevaplar.map((c, i) => cevapBlogu(c, q, i)).join('')}
       ${q.durum === 'eskale_edildi' ? bilgiKutu(
         'Bu soru ortak uzman havuzunda bekliyor. Havuzdaki Bilgi Uzmanlarından biri (kişiye atanmadan) devralacak.') : ''}
     </section>` : ''}`;
@@ -418,10 +459,10 @@ async function veriYukle() {
     ['acik', 'eskale_edildi'].includes(soru.durum) || soru.uzman_cevap_sayisi > 0
   );
   etiketHavuzu = etk;
-  sirketHavuzu = sir;
-  tumSorular = Object.keys(kullanicilarHaritasi).length
-    ? gorunumSorulariniHazirla(hamSorular)
-    : hamSorular;
+  // Ç8: filtre seçeneği olarak yalnızca erişilebilir şirketler anlamlı —
+  // diğerlerinin soruları listeye hiç gelmiyor.
+  sirketHavuzu = sir.filter(c => c.erisim !== false);
+  tumSorular = gorunumSorulariniHazirla(hamSorular);
 }
 
 (async function baslat() {
@@ -429,16 +470,6 @@ async function veriYukle() {
   const { erisimYok } = await iskeletKur({ sayfaAdi: 'Sorular' });
   if (erisimYok) return;
   pwaKur();
-
-  const topbar = $('.ds-topbar');
-  const zil = $('.ds-zil');
-  if (topbar && zil) {
-    zil.insertAdjacentHTML('beforebegin', `<label class="ds-soru-top-arama">
-      ${ikon('search')}
-      <input id="f-arama" type="search" placeholder="Sorularda ara" autocomplete="off" aria-label="Sorularda ara">
-      <kbd>⌘ K</kbd>
-    </label>`);
-  }
 
   html('#ds-icerik', `
     <div class="ds-sayfa-basligi ds-basliksatir ds-soru-baslik">

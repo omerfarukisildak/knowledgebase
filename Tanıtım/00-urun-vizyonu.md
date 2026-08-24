@@ -62,7 +62,7 @@ Bir sorunun, hiçbir insana ulaşmadan, doğru ve güvenilir şekilde cevaplanma
 
 ## 8. Uzun Vadeli Yol Haritası Görünümü (Yüksek Seviye)
 
-1. **Temel:** Soru-cevap, eskalasyon, onay kademesi, KB, şirket sayfası, temel metrik paneli, günlük mevzuat bülteni — **web ve mobil olarak eş zamanlı**
+1. **Temel:** Soru-cevap, eskalasyon, onay kademesi, KB, şirket sayfası, temel metrik paneli, haftalık mevzuat bülteni — **web ve mobil olarak eş zamanlı**
 2. **Otomatik besleme:** Mevzuat kaynaklarından günlük, onay kademesinden geçen otomatik içerik akışı
 3. **Proaktif bilgilendirme genişlemesi:** Bülten deneyiminin zenginleştirilmesi (kişiselleştirme, bildirim vb.)
 4. **Akıllı cevaplama:** Semantik arama ve üretici yapay zeka destekli otomatik cevap üretimi ("Derin Araştırma" — soru tipine göre önceden tanımlı, güvenilir kaynaklara giderek araştırma yapma)

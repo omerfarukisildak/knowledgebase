@@ -5,13 +5,13 @@
 // görünmemesine yol açardı; "sessizce eski sürüm sunmak" da PRD §9'un
 // "sessizce kırılan akış kabul edilmez" ilkesine aykırıdır (bkz. NOTLAR.md V16).
 
-const CACHE = 'ds-kb-v2';
+const CACHE = 'ds-kb-v3-operasyon-notlari';
 
 const KABUK = [
   'index.html', 'dasi.html', 'ana-sayfa.html', 'yeni-soru.html', 'sorular.html',
   'havuz.html', 'dogrulama.html', 'raporlanan.html', 'bilgi-bankasi.html',
   'etiketler.html', 'sirketler.html', 'sirket.html', 'know-how.html',
-  'bulten.html', 'kullanicilar.html', 'roller.html', 'ayarlar.html', 'metrikler.html',
+  'bulten.html', 'bulten-detay.html', 'kullanicilar.html', 'roller.html', 'ayarlar.html', 'metrikler.html',
   'css/styles.css',
   'js/config.js', 'js/log.js', 'js/ikonlar.js', 'js/ui.js',
   'js/api-client.js', 'js/mock-data.js', 'js/app-shell.js', 'js/dasi.js',

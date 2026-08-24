@@ -78,7 +78,7 @@ function ciz(d) {
   const metrikler = [
     {
       ikonAd: 'mail', renk: 'mavi', sayi: bugununGelis.length,
-      ad: 'Yeni gelişme', aciklama: 'Günlük mevzuat akışı', yol: 'bulten.html'
+      ad: 'Yeni gelişme', aciklama: 'Haftalık mevzuat bülteni', yol: 'bulten.html'
     },
     uzmanVeyaAdmin
       ? {

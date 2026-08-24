@@ -7,7 +7,12 @@ export const UYGULAMA = {
   altAd: 'Bilgi Bankası',
   surum: '0.1.0-prototip',
   ortam: 'prototip',
-  bultenTaramaSaati: '09:00',    // PRD §4.7 — mock, gerçek zamanlanmış görev yok
+  // PRD §4.7 — bülten HAFTALIK yayımlanır: her Pazartesi. Prototipte mock;
+  // gerçek zamanlanmış görev Faz 2'de devreye girer (11 §2).
+  bultenPeriyodu: 'haftalik',
+  bultenGonderimGunu: 1,           // 0=Pazar … 1=Pazartesi
+  bultenGonderimGunuAdi: 'Pazartesi',
+  bultenTaramaSaati: '09:00',
   asistanAdi: 'Dasi'
 };
 
@@ -49,7 +54,7 @@ export const SIDEBAR = [
     maddeler: [
       { ad: 'Bilgi Bankası', yol: 'bilgi-bankasi.html', ikon: 'book',     roller: ['operasyon', 'bilgi_uzmani', 'admin'], saltOkur: ['operasyon'] },
       { ad: 'Şirketler',     yol: 'sirketler.html',     ikon: 'building', roller: ['operasyon', 'bilgi_uzmani', 'admin'] },
-      { ad: 'Know-how',      yol: 'know-how.html',      ikon: 'note',     roller: ['operasyon', 'bilgi_uzmani', 'admin'] },
+      { ad: 'Operasyon Notları', yol: 'know-how.html',  ikon: 'note',     roller: ['operasyon', 'bilgi_uzmani', 'admin'] },
       { ad: 'Bülten',        yol: 'bulten.html',        ikon: 'mail',     roller: ['operasyon', 'bilgi_uzmani', 'admin'], sayac: 'bulten' },
       { ad: 'Etiketler',     yol: 'etiketler.html',     ikon: 'tag',      roller: ['bilgi_uzmani', 'admin'] }
     ]
@@ -124,7 +129,7 @@ export const KAYNAK_TERCIHLERI = [
 // yanındaki aksiyonlarla karışmasın (bkz. NOTLAR.md — chip hiyerarşisi).
 export const KESIF_BAGLANTILARI = [
   { ad: 'Bilgi Bankası\'nın tamamı', yol: 'bilgi-bankasi.html', ikon: 'book' },
-  { ad: 'Bugünün mevzuat bülteni',   yol: 'bulten.html',        ikon: 'receipt' }
+  { ad: 'Bu haftanın mevzuat bülteni', yol: 'bulten.html',      ikon: 'receipt' }
 ];
 
 // Dasi durum makinesi — 14-dasi-etkilesim-sistemi.md §2 ve §6

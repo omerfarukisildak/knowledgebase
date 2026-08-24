@@ -23,7 +23,10 @@ const YETKILER = [
   { ad: 'Soruyu eskale etme', operasyon: 'tam', bilgi_uzmani: 'tam', admin: 'tam' },
   { ad: 'Flag / rapor gönderme', operasyon: 'tam', bilgi_uzmani: 'tam', admin: 'tam' },
   { ad: 'Derin Araştırma tetikleme', operasyon: 'tam', bilgi_uzmani: 'tam', admin: 'tam' },
-  { ad: 'Know-how notu ekleme', operasyon: 'tam', bilgi_uzmani: 'tam', admin: 'tam' },
+  { ad: 'Know-how notu ekleme', operasyon: 'tam', bilgi_uzmani: 'tam', admin: 'tam',
+    not: 'Ç8: Operasyon Uzmanı yalnızca MT/OGY olarak atandığı şirketlere not ekleyebilir.' },
+  { ad: 'Şirkete özel içerik görme (know-how + şirkete özel soru)', operasyon: 'kismi', bilgi_uzmani: 'tam', admin: 'tam',
+    not: 'Ç8: Operasyon Uzmanı yalnızca atandığı şirketlerde (mt_ids / ogy_id) görür. Şirket kaydı ve şirket sayfası herkese açıktır; içerik atanmış ekibe özeldir. Bilgi Uzmanı/Admin muaf — cevaplayan ve onaylayan taraf.' },
   { ad: 'Eskalasyon havuzundan soru cevaplama', operasyon: 'yok', bilgi_uzmani: 'tam', admin: 'okur',
     not: 'Havuz kişiye atanmaz — havuzdaki herkes aynı kuyruğu görür (PRD §3).' },
   { ad: 'Verified statüsü verme', operasyon: 'yok', bilgi_uzmani: 'tam', admin: 'yok',
@@ -45,6 +48,8 @@ const YETKILER = [
 const ISARET = {
   tam:   `<span class="ds-rozet yesil">${ikon('check')}Yapabilir</span>`,
   okur:  `<span class="ds-rozet mavi">${ikon('eye')}Salt görüntüler</span>`,
+  // Ç8: erişim rolden değil şirket atamasından geliyor — üçüncü bir durum gerekti.
+  kismi: `<span class="ds-rozet amber">${ikon('shield')}Atandığı şirketlerde</span>`,
   yok:   `<span class="ds-rozet notr">—</span>`
 };
 

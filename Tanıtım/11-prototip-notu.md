@@ -19,7 +19,7 @@
 | Verified işaretleme, (onay)/(red) geri bildirim | Gerçek | Basit state değişimi |
 | Rapor/Flag akışı | Gerçek akış, mock veri üzerinde | Basit state değişimi |
 | Şirket sayfası | Gerçek akış, mock 2-3 örnek şirket verisiyle | UI ve filtreleme mantığı tam kurulabilir |
-| Günlük Mevzuat Bülteni | **Mock** — sabit, önceden yazılmış birkaç bülten kaydı; gerçek zamanlanmış tarama yok | Gerçek scraper ayrı bir servis gerektirir |
+| Haftalık Mevzuat Bülteni | **Mock** — sabit, önceden yazılmış birkaç haftalık bülten sayısı; gerçek zamanlanmış (haftalık) tarama yok | Gerçek scraper ayrı bir servis gerektirir |
 | Mevzuat kaynak taraması (scraper) | **Yok / gösterilmez** | Bu bir arka plan servisi; ilk UI prototipinin kapsamı dışında |
 | Tag yönetimi (Admin) | Gerçek, mock veri üzerinde | Basit CRUD |
 | Metrik paneli | **Mock** — sabit/hesaplanmış örnek sayılar | Gerçek veri birikimi zamanla oluşur |

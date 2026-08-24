@@ -40,12 +40,13 @@ app/
 ├── havuz.html              → Eskalasyon havuzu (ortak kuyruk)
 ├── dogrulama.html          → KB onay kademesi
 ├── raporlanan.html         → Flag inceleme
-├── bilgi-bankasi.html      → Yayındaki KB kayıtları
+├── bilgi-bankasi.html      → Yayındaki KB kayıtları (kaynağa dayalı genel bilgi)
 ├── etiketler.html          → Tag taksonomisi
 ├── sirketler.html          → Şirket listesi
 ├── sirket.html?id=…        → Şirket sayfası (kronolojik akış)
-├── know-how.html           → Know-how notları (çapraz liste)
-├── bulten.html             → Günlük Mevzuat Bülteni
+├── know-how.html           → Know-how notları (atandığın şirketler; çapraz liste)
+├── bulten.html             → Haftalık Mevzuat Bülteni (her Pazartesi bir sayı)
+├── bulten-detay.html?id=…  → Bülten kaydının okuma sayfası
 ├── kullanicilar.html       → Kullanıcı + rol yönetimi
 ├── roller.html             → Rol/yetki matrisi (salt okunur)
 ├── ayarlar.html            → Sistem konfigürasyonu (salt okunur)
@@ -89,6 +90,30 @@ Bu betik beş şeyi doğrular: `mock-data.js`'i kimin import ettiği, HTML'lerin
 script'ler, sayfa script'lerinin bağımlılıkları ve `sessionStorage` kullanımının
 `api-client.js` ile sınırlı kalması.
 
+### 1b. Bilgi Bankası kaynağa dayalı GENEL bilgi tutar
+Yayındaki her KB kaydı bir mevzuat içeriğine bağlıdır ve şirkete özel bilgi
+içermez. Kural `api-client.js` → `onaylaKBKaydi` içinde uygulanır: bu iki koşul
+sağlanmadıkça kayıt yayına alınamaz. Şirkete özel soru–cevap Sorular ekranında,
+şirket sayfasının akışında ve know-how notlarında durur. Şirket sorusundan doğan
+bir kayıt, uzman kaynağa bağlayıp şirket bilgisinden arındırdıktan sonra KB'ye
+girer (Doğrulama Kuyruğu → "Yayına hazırla"). Ayrıntı: NOTLAR.md V25.
+
+### 1b-2. Şirkete özel içerik atanmış ekibe açıktır (Ç8)
+Şirket kaydı ve şirket sayfası herkese açık; **şirkete özel içerik** değil.
+`gizlilik_sinifi` değeri `sirkete_ozel`/`kisisel_veri` olan sorular ve tüm
+know-how notları yalnızca o şirketin atanmış MT'leri (`mt_ids`), OGY'si ve
+Bilgi Uzmanı/Admin'e görünür — genel mevzuat soruları herkese açık kalır.
+Kural kişiye değil **atamaya** bağlıdır: aynı şirketin MT'leri birbirinin
+notlarını görür (devir teslim), farklı şirketin ekibi görmez. Kapı tek noktada,
+`api-client.js` → `sirketErisimVar()` / `soruGorunur()` içinde; liste, arama,
+Dasi cevabı ve doğrudan bağlantı aynı kuralı miras alır. Ayrıntı: NOTLAR.md §34.
+
+### 1c. Prototip verisinin kaynağı
+KB kayıtları `iskanunu.com` **Sizin Sorduklarınız** köşesindeki gerçek sorulardan
+türetilmiştir (Datassist'in kendi mevzuat yayını). İçerikler okunup kendi
+cümlelerimizle özetlenmiştir; birebir kopya yoktur. Her kayıt, dayandığı makaleye
+`mockMevzuatIcerik` üzerinden bağlıdır ve ekranda kaynak linki olarak görünür.
+
 ### 2. `11-prototip-notu.md` mock/gerçek sınırı
 
 | Özellik | Durum |
@@ -98,7 +123,7 @@ script'ler, sayfa script'lerinin bağımlılıkları ve `sessionStorage` kullan�
 | Derin Araştırma | **Mock** — sabit kaynak listesinden simülasyon |
 | Eskalasyon, onay kademesi, verified, onay/red, flag | **Gerçek akış**, mock veri üzerinde |
 | Şirket sayfası, tag yönetimi | **Gerçek**, mock veri üzerinde |
-| Günlük Bülten | **Mock** — sabit kayıtlar, zamanlanmış tarama yok |
+| Haftalık Bülten | **Mock** — sabit haftalık sayılar, zamanlanmış tarama yok |
 | Scraper | **Yok** — hiçbir ekranda gösterilmiyor |
 | Metrik paneli | Mock veriden **hesaplanır** (sabit uydurma sayı değil) |
 | KVKK/PII | **Basitleştirilmiş** — otomatik tespit yok, sınıf elle seçilir |
@@ -135,7 +160,8 @@ Fonksiyon adları, parametreleri ve dönen veri şekli aynı kalır → **hiçbi
 dosyasında değişiklik gerekmez.** Endpoint listesi `Tanıtım/13-api-sozlesmesi.md`.
 
 Uygulanan fonksiyonlar: `13 §2`'deki 20 fonksiyon + `13 §2.1`'deki 9 ek fonksiyon
-+ `postSoru`'nun iki yeni parametresi (`gizlilik_sinifi`, `kaynak_tercihi`).
++ `postSoru`'nun iki yeni parametresi (`gizlilik_sinifi`, `kaynak_tercihi`)
++ V25'in iki ek fonksiyonu (`hazirlaKBKaydi`, `getMevzuatIcerikleri`).
 
 ---
 

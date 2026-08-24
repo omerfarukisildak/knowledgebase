@@ -6,10 +6,13 @@
 //
 // Veriye yalnızca api-client.js üzerinden erişir (Kural 1).
 
-import { SIDEBAR, UYGULAMA, ROL_ETIKETLERI } from './config.js';
-import { getMevcutKullanici, getSayaclar, setMevcutKullanici, getKullanicilar } from './api-client.js';
+import { SIDEBAR, UYGULAMA, ROL_ETIKETLERI } from './config.js?v=20260824-operasyon-notlari';
+import {
+  getMevcutKullanici, getSayaclar, setMevcutKullanici, getKullanicilar,
+  getFlagBildirimleri, yanitlaFlagBildirimi
+} from './api-client.js';
 import { ikon } from './ikonlar.js';
-import { $, $$, kacir, rolAdi, modal, toast, guvenli } from './ui.js';
+import { $, $$, kacir, rolAdi, modal, toast, guvenli, metinSor, butonlaCalis } from './ui.js';
 import { logKayitlari } from './log.js';
 
 let _kullanici = null;
@@ -148,7 +151,8 @@ async function rolSeciciAc() {
 }
 
 /* ── Bildirim (sayaç özeti) ──────────────────────────────────────────────── */
-function bildirimAc(sayaclar) {
+async function bildirimAc(sayaclar) {
+  const uzmanYanitlari = await guvenli(() => getFlagBildirimleri(), { mesaj: 'Uzman yanıtları yüklenemedi.' }) || [];
   const satir = (ad, sayi, yol) => sayi
     ? `<a class="ds-satir" href="${yol}" style="display:block">
          <div class="ds-satir-ust" style="margin:0">
@@ -162,13 +166,62 @@ function bildirimAc(sayaclar) {
     satir('Bugünün bülten kaydı', sayaclar.bulten, 'bulten.html')
   ].filter(Boolean).join('');
 
-  modal({
+  const yanitHTML = uzmanYanitlari.map(f => {
+    const kaynakURL = /^https?:\/\//i.test(f.yanit_kaynak?.url || '') ? kacir(f.yanit_kaynak.url) : '';
+    return `<article class="ds-bildirim-uzman-yaniti">
+      <header>
+        <span class="ds-kullanici-foto" data-avatar="${kacir(f.guncelleyen?.id || 'u3')}" role="img"
+          aria-label="${kacir(f.guncelleyen?.ad || 'Bilgi Uzmanı')} profil fotoğrafı"></span>
+        <span><strong>${kacir(f.guncelleyen?.ad || 'Bilgi Uzmanı')} yanıtladı</strong><small>Raporunuz sonuçlandı</small></span>
+        <em>${ikon('verify')}Uzman yanıtı</em>
+      </header>
+      <h4>${kacir(f.hedef_baslik)}</h4>
+      <p>${kacir(f.uzman_yaniti)}</p>
+      ${kaynakURL ? `<a href="${kaynakURL}" target="_blank" rel="noopener noreferrer">${ikon('external')}${kacir(f.yanit_kaynak.baslik || 'Dayanak kaynağı')}</a>` : ''}
+      <footer>
+        <button class="ds-btn olumlu kucuk" data-flag-anladim="${kacir(f.id)}">${ikon('check')}Anladım</button>
+        <button class="ds-btn kucuk" data-flag-yeniden="${kacir(f.id)}">${ikon('refresh')}Yeniden inceleme iste</button>
+      </footer>
+    </article>`;
+  }).join('');
+
+  const m = modal({
     baslik: 'Bildirimler',
-    govde: icerik
-      ? `<div class="ds-liste">${icerik}</div>
-         <p class="ds-soluk ds-kucuk" style="margin-top:14px">Bu liste mevcut kuyruk
-         sayaçlarından türetilmiştir; prototipte ayrı bir bildirim kaydı tutulmaz.</p>`
+    sinif: 'ds-bildirim-modal', genislik: '620px',
+    govde: yanitHTML || icerik
+      ? `${yanitHTML ? `<section class="ds-bildirim-bolum"><span>Size gelen yanıtlar</span>${yanitHTML}</section>` : ''}
+         ${icerik ? `<section class="ds-bildirim-bolum"><span>Bekleyen işler</span><div class="ds-liste">${icerik}</div></section>` : ''}`
       : `<p class="ds-soluk">Bekleyen bir iş yok.</p>`
+  });
+
+  m.el.addEventListener('click', async e => {
+    const anladim = e.target.closest('[data-flag-anladim]');
+    if (anladim) {
+      await butonlaCalis(anladim, async () => {
+        const r = await guvenli(() => yanitlaFlagBildirimi(anladim.dataset.flagAnladim, { aksiyon: 'anladim' }),
+          { mesaj: 'Yanıt kaydedilemedi.' });
+        if (!r) return;
+        toast('Uzman yanıtı okundu olarak işaretlendi.', 'olumlu');
+        m.kapat();
+      });
+      return;
+    }
+    const yeniden = e.target.closest('[data-flag-yeniden]');
+    if (!yeniden) return;
+    const aciklama = await metinSor({
+      baslik: 'Yeniden inceleme iste',
+      aciklama: 'Uzman yanıtında hâlâ eksik veya hatalı olduğunu düşündüğün noktayı açıkça belirt.',
+      yerTutucu: 'Örn: Paylaşılan kaynak 2025 dönemine ait; raporum 2026 dönemiyle ilgiliydi.',
+      onayMetni: 'Yeniden incelemeye gönder'
+    });
+    if (!aciklama) return;
+    const r = await guvenli(() => yanitlaFlagBildirimi(yeniden.dataset.flagYeniden, {
+      aksiyon: 'yeniden_incele', aciklama
+    }), { mesaj: 'Rapor yeniden açılamadı.' });
+    if (!r) return;
+    toast('Rapor yeniden inceleme kuyruğuna gönderildi.', 'olumlu');
+    m.kapat();
+    sayaclariYenile();
   });
 }
 

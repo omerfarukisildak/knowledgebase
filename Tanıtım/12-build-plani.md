@@ -59,7 +59,7 @@
 
 **Çıktı:** Admin ekranı temel yönetim ve görünürlük sağlıyor.
 
-## Aşama 7 — Derin Araştırma ve Günlük Bülten (Mock)
+## Aşama 7 — Derin Araştırma ve Haftalık Bülten (Mock)
 
 - Derin Araştırma butonu — sabit bir kaynak listesinden simüle edilmiş cevap
 - Bülten ekranı — sabit, önceden yazılmış birkaç örnek kayıt
@@ -82,7 +82,7 @@
 /uzman.html           → Bilgi Uzmanı Havuzu ekranı
 /admin.html           → Admin ekranı
 /sirket.html          → Şirket sayfası
-/bulten.html          → Günlük Mevzuat Bülteni
+/bulten.html          → Haftalık Mevzuat Bülteni
 /assets/dasi/       → Dasi state asset'leri (dasi-idle, dasi-thinking, dasi-answering vb. — bkz. 14-dasi-etkilesim-sistemi.md)
 /js/api-client.js     → TEK servis katmanı — backend bağlanırken sadece bu dosya değişir (bkz. 13-api-sozlesmesi.md)
 /js/mock-data.js      → Prototip verisi — sadece api-client.js tarafından okunur

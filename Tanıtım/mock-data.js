@@ -14,7 +14,7 @@ export const mockKullanicilar = [
 
 // ---------- ŞİRKETLER ----------
 export const mockSirketler = [
-  { id: "s1", ad: "Yılmaz Tekstil", mt_id: "u1", ogy_id: "u5", durum: "onayli" },
+  { id: "s1", ad: "Ergene Tekstil", mt_id: "u1", ogy_id: "u5", durum: "onayli" },
   { id: "s2", ad: "Işıldak Lojistik", mt_id: "u2", ogy_id: "u5", durum: "onayli" },
   { id: "s3", ad: "Kaya Otomotiv", mt_id: "u1", ogy_id: "u5", durum: "onayli" }
 ];
@@ -154,7 +154,7 @@ export const mockSorular = [
   },
   {
     id: "q2",
-    metin: "Yılmaz Tekstil'de 29 Ekim'de çalışan mavi yaka personele nasıl ücret ödeyeceğiz?",
+    metin: "Ergene Tekstil'de 29 Ekim'de çalışan mavi yaka personele nasıl ücret ödeyeceğiz?",
     soran_id: "u1",
     sirket_id: "s1",
     tag_id: ["t2"],
@@ -190,13 +190,13 @@ export const mockKnowHowNotlari = [
   {
     id: "kh2",
     sirket_id: "s1",
-    metin: "Yılmaz Tekstil'de mavi yaka personel için ihbar öneli, standart sürelerden farklı olarak firma dosyasında ayrıca kayıtlıdır.",
+    metin: "Ergene Tekstil'de mavi yaka personel için ihbar öneli, standart sürelerden farklı olarak firma dosyasında ayrıca kayıtlıdır.",
     yazan_id: "u1",
     durum: "yayinda"
   }
 ];
 
-// ---------- GÜNLÜK BÜLTEN (mock — gerçek scraper yerine sabit örnek) ----------
+// ---------- HAFTALIK BÜLTEN (mock — gerçek scraper yerine sabit örnek) ----------
 export const mockBulten = [
   { id: "b1", tarih: "2026-07-27", ozet: "Fazla mesainin ücret niteliği ve işveren açısından bordro riski üzerine yeni bir değerlendirme yayınlandı.", kapak_gorseli_url: "/assets/bulten/fazla-mesai.jpg", ilgili_mevzuat_icerik_id: ["mk3"] },
   { id: "b2", tarih: "2026-07-27", ozet: "Arabuluculuk tutanağı sonrası işe iade davası açılabilirliği netleşti.", kapak_gorseli_url: "/assets/bulten/ise-iade.jpg", ilgili_mevzuat_icerik_id: ["mk4"] },

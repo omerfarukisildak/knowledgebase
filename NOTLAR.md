@@ -16,6 +16,7 @@ tekrar edilir; **yeni ve henüz onaylanmamış** olanlar ⚠️ ile işaretlidir
 | Ç1 | Dasi ve Ana Sayfa ayrı iki ekran | `dasi.html` sohbet merkezli karşılama (referans görselin birebir karşılığı), `ana-sayfa.html` özet panosu |
 | Ç2 | Know-how hem şirket sayfasında hem ayrı ekranda | `sirket.html` içinde kronolojik akışta (FR-10 korunur) + `know-how.html` çapraz liste |
 | Ç3 | Kullanıcılar ve Roller ayrı iki ekran | `kullanicilar.html` kişi+rol ataması, `roller.html` salt-okur yetki matrisi |
+| Ç8 | Şirkete özel içerik erişimi atanmış ekiple sınırlı | Şirket kaydı/sayfası herkese açık; şirkete özel sorular ve know-how notları yalnızca `mt_ids` + `ogy_id` + Bilgi Uzmanı/Admin'e görünür. Kapı `api-client.js`'te tek noktada (`sirketErisimVar`, `soruGorunur`). **FR-10'un görünürlük cümlesi bu kararla değişti** — bkz. §34 |
 | Ç4 | Menü adı "Sorular" (FR-24'e uyum) | Referans görseldeki "Sorularım" yerine "Sorular"; varsayılan herkesin soruları, "Sadece Benimkiler" onay kutusu |
 | V2 | `sessionStorage` yalnızca `api-client.js` içinde | UI hiç görmez; `denetim.sh` maddesi 5 bunu her koşuda doğrular |
 | V11 | Admin soru sorabilir | Referans görselde Admin sidebar'ında "Yeni Soru Sor" var; menüye eklendi |
@@ -57,7 +58,7 @@ hiç değiştirilmedi.
 **Varsayım:** Otomatik PII tespiti uygulanmadı. Yerine soru formunda `gizlilik_sinifi`
 elle seçilir (Genel / Şirkete Özel / Kişisel Veri İçerir; varsayılan Genel).
 "Kişisel Veri İçerir" işaretli kayıtlarda basit kalıp maskelemesi uygulanır:
-ad-soyad (`Ahmet Yılmaz` → `A*** Y***`), 11 haneli TCKN, IBAN.
+ad-soyad (`Ahmet Korkmaz` → `A*** K***`), 11 haneli TCKN, IBAN.
 
 **Neden:** `11 §2` KVKK/PII'yi açıkça "gösterilmez / basitleştirilmiş — gerçek otomatik
 tespit yok" olarak işaretliyor ve `11 §5` bu dosyanın PRD'yi **daralttığını** söylüyor.
@@ -92,8 +93,9 @@ eklendi ve birer örnek kayıtla dolduruldu (Raporlanan İçerikler ekranı ilk 
 boş görünmesin diye).
 
 ## 7. Onay kuyruğu için seed kayıtlar eklendi
-Hiçbir KB kaydı `onay_bekliyor` durumunda değildi. Üç kayıt eklendi: biri kullanıcı
-sorusundan (`kb12`), ikisi mevzuat taramasından (`kb13`, `kb14`) türeyen.
+Hiçbir KB kaydı `onay_bekliyor` durumunda değildi. Üç kayıt eklendi: biri uzman
+girdisi (`kb12`), ikisi mevzuat taramasından (`kb13`, `kb14`) türeyen.
+V25'te üçü de bir mevzuat kaynağına bağlandı ve `kb12` genelleştirildi — bkz. V25.
 
 **Neden:** `05 §2`'nin "kaynak türü onay ihtiyacını değiştirmez" ilkesini demoda
 göstermenin tek yolu, kuyrukta iki farklı kaynak türünün yan yana durması.
@@ -403,6 +405,204 @@ gerçek eşzamanlılık yok.
 
 ---
 
+## 25. Bilgi Bankası = kaynağa dayalı GENEL bilgi (V25)
+
+Bilgi Bankası üç farklı şeyi birbirine karıştırıyordu: kaynağa dayanan genel
+mevzuat bilgisi, şirkete özel operasyonel not ve kaynağı olmayan uzman notu.
+Ekranda `Işıldak Lojistik puantaj gönderim takvimi` bir KB kaydı olarak duruyordu;
+`kb9` ve `kb10` ise "doğrulanmış" görünmesine rağmen hiçbir kaynağa bağlı değildi.
+
+**Karar — iki bozulmaz kural:**
+
+1. Yayındaki her KB kaydı bir mevzuat içeriğine (`kaynak_mevzuat_id`) bağlıdır.
+2. Bilgi Bankası genel bilgi tutar; şirkete özel içerik buraya girmez.
+
+Kural veri temizliğiyle değil, `api-client.js` → `onaylaKBKaydi` içinde
+**uygulanarak** korunuyor: koşullar sağlanmadıkça kayıt yayına alınamaz.
+`getOnayKuyrugu` her kayıt için `eksikler` alanı döndürür, Doğrulama Kuyruğu bunu
+satırda gösterir ve onay butonunu "Yayına hazırla ve onayla" hâline getirir.
+
+**Yeni fonksiyonlar** (13 §2.2 kapsamında, PRD §4.6 adım 3'ün karşılığı):
+
+| Fonksiyon | İş |
+|---|---|
+| `hazirlaKBKaydi(id, {...})` | Onay öncesi: kaynağa bağla, şirket bilgisinden arındır, içeriği düzelt |
+| `getMevzuatIcerikleri({durum})` | Kaynak seçim listesi (mevzuat içerik kataloğu) |
+
+**Veri değişikliği:**
+
+| Kayıt | Ne oldu |
+|---|---|
+| `kb11` (Işıldak puantaj takvimi) | Kaldırıldı — şirkete özel; aynı bilgi zaten `kh1` know-how notu olarak şirket sayfasında |
+| `kb12` (doğum izni SGK kodu) | Genelleştirildi (`sirket_id: null`, `gizlilik: genel`), `mk11`'e bağlandı |
+| `kb9`, `kb10` | Sırasıyla `mk12` (1475 m.14) ve `mk13` (4857 m.17) kaynaklarına bağlandı |
+| `mk11`–`mk13` | Yeni mevzuat içerikleri — yukarıdaki kayıtların dayanağı |
+| `kb15` | `red_gerekcesi` açıkça yazıldı: kaynak referansı yok |
+
+**Kural iki katmanda:** yazma anında `onaylaKBKaydi` engelliyor, **okuma anında**
+`getKBKayitlari` şirkete özel kaydı hiç döndürmüyor. İkincisi olmadan elde kalmış
+bir kayıt (eski oturum, elle eklenmiş veri) ekranda görünmeye devam ediyordu.
+Sözleşmedeki `getKBKayitlari({sirket_id})` filtresi bu yüzden kaldırıldı — şirket
+bazlı KB listesi diye bir şey artık yok. `STORE_KEY` de `v2`'ye çıkarıldı ki açık
+prototip sekmeleri eski seed'i taşımaya devam etmesin.
+
+**Şirkete özel bilgi nereye gidiyor:** sorunun kendisine (Sorular), şirket
+sayfasının kronolojik akışına ve know-how notlarına. Şirket sayfasındaki KB
+bölümü artık `sirket_id` ile değil **köken** ile çalışıyor: o şirketin bir
+sorusundan doğup genelleştirilerek yayına alınmış kayıtları gösteriyor
+(`kaynak_soru_id` → sorunun şirketi).
+
+**Akış tarayıcıda doğrulandı:** şirket sorusu → uzman cevabı → KB önerisi
+(şirkete özel, kaynaksız) → kuyrukta "Yayına alınmaya hazır değil" → uzman
+kaynağa bağlayıp genelleştirir → kayıt genel + kaynaklı olarak yayına girer ve
+şirket sayfasında "Bu sorudan doğan KB kaydı" olarak görünür.
+
+---
+
+## 26. Bilgi Bankası iskanunu.com içeriğiyle dolduruldu (V26)
+
+Bilgi Bankası 10 yayındaki kayıtla demo için inceydi. `iskanunu.com`
+**Sizin Sorduklarınız** köşesinden (Datassist'in kendi mevzuat yayını) 18 gerçek
+soru daha alındı: 94 sayfalık arşivin ilk üç sayfası taranıp, KB'de karşılığı
+olmayan başlıklar seçildi ve her makale okunup **kendi cümlelerimizle**
+özetlendi. Birebir kopya yok — dosya başlığındaki kural korunuyor.
+
+| | Önce | Sonra |
+|---|---|---|
+| Yayındaki KB kaydı | 10 | **28** |
+| Mevzuat içeriği | 13 | **31** (`mk14`–`mk31`) |
+| Etiket | 15 | **27** |
+
+Yeni kayıtların konuları: 1 Mayıs/Cumartesi genel tatil çakışması · işyerinde
+ChatGPT kullanımı ve fesih · zam döneminde eşitlik ilkesi · işe iade
+arabuluculuğunda AYM iptali · kısmi süreliden tam süreliye geçiş bildirimleri ·
+izin türleri · sağlık sebebiyle fesih · TES · resmî tatil–hafta tatili çakışması ·
+sıcak havada fazla mesai · işten çıkış kodu düzeltmesi · kümülatif vergi matrahı ·
+çalışmadı bildirimi · Şubat bordrosu · çocuk ve genç işçi · fazla mesai oranları ·
+bayram yardımlarında ayni/nakdî ayrımı · dijital çalışan takibi.
+
+12 yeni etiket eklendi: `fesih`, `is-sagligi-guvenligi`, `yapay-zeka`,
+`esitlik-ilkesi`, `arabuluculuk`, `kismi-zamanli-calisma`, `gelir-vergisi`,
+`istirahat-raporu`, `genc-isci`, `bayram-yardimi`, `isten-cikis-kodu`,
+`hafta-tatili`. Bu, V9'daki "10-15 tag" hedefini aşıyor — etiket taksonomisi
+ekranı artık daha gerçekçi bir hacimde.
+
+**V25 kuralına uyum doğrulandı:** 28 yayındaki kaydın tamamı bir mevzuat
+içeriğine bağlı, hiçbirinde şirket bağı yok, kırık kaynak/etiket referansı yok,
+mükerrer id yok.
+
+---
+
+## 28. Şirketler ekranı tablo görünümüne geçti (V27)
+
+Ekran kart listesiydi: her şirket için bir `.ds-satir`, altında meta satırı ve üç
+buton. Sorular ve Bilgi Bankası ekranları tablo düzenine geçtikten sonra
+Şirketler tek başına eski dilde kaldı.
+
+**Yaklaşım:** yeni bir tasarım dili icat edilmedi — mevcut panel bileşenleri
+(`.ds-soru-panel`, `.ds-soru-araclar`, `.ds-gorunum-secici`, `.ds-filtreler`,
+`.ds-soru-altbar`, `.ds-soru-sayfalama`, `.ds-kullanici-foto`) olduğu gibi
+yeniden kullanıldı. CSS'e yalnızca tablo ızgarası ve şirkete özgü hücreler
+eklendi; blok dosyanın sonuna, `body[data-sayfa="sirketler"]` altına yazıldı.
+
+**Tablo — 6 kolon:**
+
+| Kolon | İçerik |
+|---|---|
+| Şirket | Baş harf plakası + ad + know-how/KB özeti |
+| Sorumlular | Müşteri temsilcisi ve operasyon yöneticisi, avatarlı iki satır |
+| Soru hacmi | Toplam soru + çözülme oranı barı |
+| Son hareket | Son soru veya know-how notunun görece tarihi |
+| Durum | Onaylı / Onay bekliyor rozeti |
+| Aksiyon | Şirket sayfası · soru sor · (Admin) birleştir — ikon butonlar |
+
+Satırın tamamı tıklanabilir (Enter/Space ile de) ve şirket sayfasına gider;
+ikon butonlar kendi işini yapar. Topbar'a `⌘K` ile odaklanan arama eklendi
+(şirket adı + sorumlu adında arıyor). Filtreler: durum, müşteri temsilcisi,
+sıralama (ad / en çok soru / en son hareket). Sayfa başına 10 kayıt.
+
+**Yeni türetilen alanlar** — `getSirketler` üç alan daha döndürüyor:
+`cozulen_sayisi`, `kb_sayisi` (V25 kuralına uygun: köken üzerinden) ve
+`son_hareket`. Hepsi mevcut koleksiyonlardan hesaplanıyor, yeni koleksiyon yok.
+
+`03 §8` kuralı korundu: ekran tüm rollerde aynı bileşen, birleştirme aksiyonu
+yalnızca Admin'de görünüyor (Bilgi Uzmanı rolünde 2, Admin'de 3 ikon buton).
+
+---
+
+## 30. Seed verisi değişikliği ve STORE_KEY sürümü (V28)
+
+`Yılmaz Tekstil` → `Ergene Tekstil` ve `Ahmet Yılmaz` → `Ahmet Korkmaz` olarak
+değiştirildi. Kişi adı `q5`'te KVKK maskeleme demosu için duruyor; maskeleme
+kalıbı ad-soyad eşleştiği için ekranda `A*** K***` olarak görünüyor.
+
+**Ders:** ilk isim değişikliğinde `STORE_KEY` yükseltilmedi ve değişiklik açık
+sekmelerde görünmedi. Veri `sessionStorage`'da tutulduğu için (V27 "Prototip veri
+sınırı") **seed içeriğinin her değişiminde `STORE_KEY` sürümü artırılmalıdır** —
+aksi hâlde sekme eski kopyayı taşımaya devam eder ve yenilemek işe yaramaz.
+Şu anki sürüm: `ds-kb-store-v3`.
+
+---
+
+## 31. Bülten günlükten haftalığa geçti (V29)
+
+Ürün kararı: bülten **her Pazartesi** yayımlanacak, günlük değil. Tarama günlük
+kalabilir — biriken içerik haftalık tek sayı olarak yayımlanıyor.
+
+**Uygulama:**
+
+| Katman | Değişiklik |
+|---|---|
+| `config.js` | `bultenPeriyodu: 'haftalik'`, `bultenGonderimGunu: 1`, `bultenGonderimGunuAdi: 'Pazartesi'` eklendi; hızlı aksiyon "Bu haftanın mevzuat bülteni" oldu |
+| `mock-data.js` | 11 bülten kaydı 4 haftalık sayıya dağıtıldı; **tüm `tarih` alanları Pazartesi** (2026-07-27, 08-03, 08-10, 08-17) |
+| `bulten.js` | Başlık "Haftalık Mevzuat Bülteni"; gruplama gün yerine **haftalık sayı**; en yeni sayıda "Bu haftanın sayısı" rozeti; filtre "Tüm haftalar" |
+| `ayarlar.js` | Yayım periyodu ve yayım günü satırları eklendi |
+| `api-client.js` | `STORE_KEY` → `v4` (seed tarihleri değişti, V28 dersi uygulandı) |
+
+Doküman paketindeki terminoloji de güncellendi (README + `Tanıtım/` altındaki 12
+dosya): "Günlük Mevzuat Bülteni" → "Haftalık Mevzuat Bülteni", PRD §4.7 akışı ve
+sözlük maddesi haftalık yayımı anlatacak şekilde yeniden yazıldı. Bölüm ve
+gereksinim numaraları korundu (§4.7, FR-15) — çapraz referanslar kırılmadı.
+
+**Bilinçli olarak günlük bırakılan:** kaynak **tarama** sıklığı (FR-13,
+"Günlük Tarama Servisi"). Tarama günlük çalışıp bulguları haftalık sayıda
+toplamak, bülteni günlüğe çevirmeden güncelliği koruyor. Yayım haftalık, tarama
+günlük — mimari diyagramda da bu ayrım görünüyor.
+
+---
+
+## 32. Bülten kaydı modaldan kendi sayfasına taşındı (V30)
+
+Bülten kartına tıklamak bir modal açıyordu. Modal, ilgili mevzuat içerikleri
+uzadığında kendi içinde kaydırma yaratıyor ve okumayı bozuyordu; ayrıca kaydın
+paylaşılabilir bir adresi yoktu.
+
+**Yeni ekran:** `bulten-detay.html?id=…` → `js/pages/bulten-detay.js`.
+07 §3'ün "her kayıt bir blog yazısı gibi" ifadesinin karşılığı tamamlandı: liste
+kartı yazı kartı, bu ekran da o yazının okuma sayfası.
+
+Sayfa düzeni: kırıntı yolu (Bülten → sayı → kaçıncı kayıt) · kaynak/durum
+rozetleri · manşet olarak **en yetkili kaynağın** içerik başlığı (öncelik 1 =
+resmî mevzuat; bülten kaydının kendi başlık alanı yok, `ozet` giriş paragrafı
+olarak kullanılıyor) · geniş kapak görseli · giriş paragrafı · PRD §4.7 bilgi
+kutusu · ilgili mevzuat içerikleri kaynak kartları hâlinde ("Kaynağa git") ·
+"Bu sayının diğer kayıtları" · önceki/sonraki kayıt gezinmesi · alt aksiyonlar.
+
+**Değişiklikler:**
+
+| Katman | Ne |
+|---|---|
+| `api-client.js` | `getBultenKaydi(id)` — kayıt + aynı sayıdaki diğer kayıtlar + önceki/sonraki, tek çağrıda (13 §2.2 ek fonksiyon) |
+| `bulten.js` | Kart artık `<article>` değil gerçek bir `<a>`; `detayAc` modalı ve tıklama dinleyicisi kaldırıldı; `?hafta=` parametresiyle gelindiğinde o sayı seçili açılıyor |
+| `bulten-detay.html` | Yeni sayfa; yetkisi Bülten ile aynı (`iskeletKur({ yol: 'bulten.html' })`, sirket.js kalıbı) |
+| `styles.css` | `body[data-sayfa="bulten-detay"]` altında okuma sayfası bloğu; içerik genişliği 860px |
+| `service-worker.js` | Yeni sayfa önbellek listesine eklendi |
+
+Kart bir link olduğu için orta tıklama/yeni sekmede açma ve kaydın adresini
+paylaşma artık çalışıyor — modalda ikisi de mümkün değildi.
+
+---
+
 ## 29. Dasi karşılama satırı kaldırıldı (V27)
 
 **Son durum: hızlı aksiyon satırı yok.** Hero'nun altında doğrudan soru kutusu
@@ -490,6 +690,164 @@ için. Cevap balonundaki butonla erişilebilir kalıyor.
 
 ---
 
+## 33. Eskalasyon Havuzu operasyon konsoluna geçti (V33)
+
+Havuz, Sorular ve Bilgi Bankası ile aynı dili konuşuyordu: açık zemin, kart
+listesi, satır içi butonlar. Ama bu üç ekran aynı işi yapmıyor. Sorular ve Bilgi
+Bankası **arşiv** ekranı — sakin, tarama için tablo. Havuz ise **nöbet** ekranı:
+süre işler, SLA aşılır ve kayıt kimseye atanmadığı için "kim neyi ne zamandır
+bekletiyor" kararı ekranın kendisinden okunmalı (07 §3).
+
+Bu yüzden havuz ayrı bir dile geçti — koyu operasyon konsolu:
+
+- **Konsol başlığı:** canlı SLA panosu — kuyrukta kaç soru, kaçı SLA dışında, en
+  uzun ve ortalama bekleme, altında kademe dağılım şeridi. Sayıların hepsi
+  kuyruktan hesaplanır, sabit metin yok.
+- **İki sütun:** solda triyaj kuyruğu (SLA halkası + kademe + süre), sağda
+  seçili kaydın tam dosyası. Sayfa kaydırması yok; iki sütun kendi içinde kayar.
+- **"Neden havuzda?" zaman çizelgesi:** soruldu → otomatik cevap bulunamadı →
+  havuza eskale edildi. Tamamen kayıttan türetiliyor.
+- **Cevap modal'da değil:** dosyanın dibinde sabit cevap çubuğu. Kapalıyken tek
+  satır, tıklanınca açılır; kayıt ekranda kalırken cevap yazılır.
+- **Taslak korunur:** kuyrukta gezinirken yazılan metin kaybolmaz, kartta
+  "taslak" işareti çıkar (yalnızca bellekte — 11 §2).
+- **Klavye:** ↑ ↓ ile kuyrukta gezinme, ⌘/Ctrl + ↵ ile gönderme, Esc ile çubuğu
+  kapatma. Süreler dakikada bir kendini tazeler.
+
+SLA eşikleri önceki rozet mantığıyla aynı bırakıldı: **24 saat hedef, 48 saat
+aşım.** Yeni bir ürün kuralı icat edilmedi, var olan eşik görünür kıldı.
+
+**Tema kapsamı:** tüm kurallar `body[data-sayfa="havuz"]` altında. Buton, rozet,
+girdi ve modal gibi paylaşılan bileşenler kopyalanmadı — token'lar (`--ds-bg`,
+`--ds-surface-solid`, `--ds-text`…) sayfa kökünde koyu değere çekildi, bileşenler
+kendiliğinden koyu temaya döndü. Başka ekran etkilenmiyor.
+
+### Yol üstünde çıkan üç şey
+
+**1. Eskale sorularda "neden havuzda?" verisi yoktu.** `q1`, `q4`, `q9` kayıtlarında
+hiç cevap yoktu; oysa havuza düşmenin tanımı otomatik cevabın yetersiz kalması
+(PRD §4.3). Zaman çizelgesini uydurmak yerine seed'e eksik olan kayıtlar eklendi:
+üç soruya `bulunamadi: true` otomatik deneme kaydı ve `eskalasyon_tarihi`. Bekleme
+süresi artık sorulma anından değil havuza düşme anından ölçülüyor.
+
+**2. Kuyrukta tek kademe vardı.** Üç kaydın üçü de 48 saati aşmıştı; "uyarı" ve
+"süresinde" kademeleri hiç görünmüyordu. Kademelerin üçü de demo edilebilsin diye
+iki taze eskalasyon eklendi (`q11` ~31 sa, `q12` ~6 sa). Seed değiştiği için
+`STORE_KEY` v4 → **v5**'e yükseltildi (V28 dersi).
+
+**3. Köşedeki Dasi balonu gönder düğmesini kapatıyordu.** 62px'lik sabit balon
+sağ altta, cevap çubuğunun düğmesi de öyle. Dipteki barlara `padding-right`
+ile balon payı ayrıldı — balonu taşımak yerine, çünkü sağ alt köşe tüm ekranlarda
+onun yeri.
+
+---
+
+## 34. Şirkete özel içerik erişimi atanmış ekiple sınırlandı (Ç8)
+
+**Karar:** Şirket kaydı ve şirket sayfası herkese açık kalır; **şirkete özel
+içerik** açık kalmaz. Erişim kümesi:
+
+| İçerik | Kim görür |
+|---|---|
+| `gizlilik_sinifi: genel` sorular (şirketli olsa da) | Herkes |
+| `gizlilik_sinifi: sirkete_ozel` / `kisisel_veri` sorular | O şirketin `mt_ids` üyeleri + `ogy_id` + Bilgi Uzmanı + Admin + soruyu soran kişi |
+| Know-how notları (tanımı gereği şirkete özel) | O şirketin `mt_ids` üyeleri + `ogy_id` + Bilgi Uzmanı + Admin |
+| Şirket kaydı, MT/OGY ekibi, şirket sayfasının kendisi | Herkes |
+
+**Neden bu ayrım:** Bir kişi birden fazla şirkette MT/OGY olabilir (`mt_ids`
+zaten çoğul, 03 §2). Erişim kişiye değil **atamaya** bağlandığı için devir teslim
+senaryosu korunur: MT değiştiğinde yeni kişi `mt_ids`'e girer ve o şirketin **tüm
+geçmişini** görür — eski MT'nin yazdığı notlar dahil. Know-how "yazanına özel"
+DEĞİLDİR; aynı şirketin diğer MT'leri de görür (Vizyon İlke #5: bilgi kişiye
+değil şirkete bağlı kalır).
+
+**Bilgi Uzmanı ve Admin muaf:** Cevaplayan/onaylayan taraf oldukları için
+kısıtlanırlarsa eskalasyon havuzu, doğrulama kuyruğu ve flag akışı çalışmaz.
+
+**Doküman etkisi (bilinçli sapma):** FR-10, PRD §4.1, 01 §Persona 6, 03 §8 ve
+10 §2 "erişim atanmış MT ile sınırlı değildir" diyordu. Ç8 bu cümleyi **şirket
+sayfası ve şirket kaydı** için korur, **şirkete özel içerik** için değiştirir.
+İlgili dokümanlar Ç8 notuyla güncellendi. Break-glass (gerekçeli geçici erişim)
+seçeneği değerlendirilip **alınmadı** — istenirse 04 §5-6'daki audit log
+altyapısının üstüne eklenebilir.
+
+**Nerede uygulandı:** `api-client.js` — `sirketErisimVar()` ve `soruGorunur()`
+tek kapı; `getSorular`, `getSoru`, `postSoru`, `postDerinArastirma`,
+`getSirketler`, `getSirketSayfasi`, `getKnowHowNotlari`, `postKnowHow` bu kapıdan
+geçer. Ekran filtresi DEĞİL — Dasi, arama ve doğrudan bağlantı aynı kuralı miras
+alır. Sayaçlar da daraltıldı (görülemeyen kayıt hacmi sızmaz).
+
+**Yan etki — `sorular.js` kozmetik doldurma kaldırıldı:** Ekran, tabloyu dolu
+göstermek için soran ve şirket alanlarını dönüşümlü atıyordu. Erişim kuralı tam
+bu iki alana bağlı olduğu için doldurma, erişilemeyen bir şirketin adını satıra
+basıyordu. Artık gerçek `soran_id`/`sirket_id` gösteriliyor; şirketsiz sorular
+"Genel mevzuat" olarak işaretleniyor. Etiket doldurma (erişimle ilgisiz) kaldı.
+
+---
+
+## 35. Flag durum makinesi sadeleşti: karar inceleme aşamasında (V40)
+
+**Sorun:** Raporlanan İçerikler ekranında "Bilgiyi güncelle" ve "Değişiklik
+gerekmedi" butonları **Açık** aşamasında da görünüyordu. Uzman raporu incelemeye
+almadan karar verebiliyordu; "İnceleniyor" durumu pratikte atlanabilir bir ara
+adıma dönüşmüştü. Ayrıca "Güncellendi" ayrı bir DURUM olduğu için filtre şeridi
+dört durum gösteriyor, kapanmış raporlar iki ayrı sekmeye bölünüyordu.
+
+**Yeni akış:** `acik → inceleniyor → kapandi`
+- **Açık** aşamasında tek aksiyon: "İncelemeye al".
+- **İnceleniyor** aşamasında karar: "Bilgiyi güncelle" veya "Değişiklik gerekmedi".
+- Her iki karar da **Kapandı**'ya taşır; hangi kararla kapandığı `sonuc`
+  alanında durur (`guncellendi` | `degisiklik_gerekmedi`) ve kapanmış kartta
+  durum rozetinin yanında ikinci bir rozet olarak görünür.
+- Filtre şeridi: Açık · İnceleniyor · Kapandı · Tümü.
+
+`guncelleFlag` eski `durum: 'guncellendi'` çağrısını geriye uyumlu olarak kabul
+eder ve `kapandi + sonuc: 'guncellendi'` şeklinde çevirir. Kapatma çağrısı sonuç
+belirtmezse hata döner — sonucu olmayan kapanış mümkün değil.
+
+KB kaydına bağlı olmayan raporlarda (cevap/soru) içerik bu ekrandan
+düzenlenemediği için "Bilgiyi güncelle" uzmandan bir güncelleme notu ister;
+rapor yine "Kapandı · Güncellendi" olur, not karta işlenir.
+
+**Dokümanlar:** PRD §4.6 ve §4.8, Mimari §2 (Flag şeması) ve §6 güncellendi.
+
+---
+
+## 36. Sorular ekranı: veri hacmi ve durum tutarlılığı (V41)
+
+**Üç sayfalık veri.** Seed 12 sorudan 33'e, 13 cevaptan 35'e çıktı. Sorular
+ekranı (açık + eskale + uzman cevabı olanlar) tam **30 kayıt = 3 sayfa**
+gösteriyor. Yeni kayıtların kuralları:
+- Soran her zaman Müşteri Temsilcisi ya da Admin'dir; **Bilgi Uzmanı soru
+  sormaz** — o cevaplayan taraftır.
+- Şirkete özel soruyu yalnızca o şirketin MT'si sorar (Ç8 erişim kuralıyla
+  tutarlı; `postSoru` de aynı kuralı uyguluyor).
+- Soran çeşitliliği için bir MT eklendi: **u8 Merve Aksoy** (Ergene Tekstil +
+  Kaya Otomotiv MT'si). Avatar sprite'ının 8. gözü boş olduğu için bu kullanıcı
+  baş harfleriyle gösteriliyor; sprite'a yüz eklenirse CSS bloğu kaldırılabilir.
+
+**"Uzman bekliyor ama cevap var" çelişkisi.** Üç ayrı sebebi vardı, üçü de
+düzeltildi:
+1. `sorular.js → cevapBlogu()` cevabın `tip` ve `cevaplayan_id` alanlarını **yok
+   sayıyor**, her kaydı iki Bilgi Uzmanına dağıtıp "doğrulanmış uzman" tiki
+   basıyordu. Bu yüzden Dasi'nin sonuçsuz denemesi, uzman cevabı gibi
+   görünüyordu. Artık cevabın sahibi veriden okunuyor; otomatik kayıtlar Dasi
+   kimliğiyle, doğrulama tiki yalnızca `verified: true` olanlarda görünüyor.
+2. `bulunamadi: true` denemeler cevap sayısına dahil ediliyordu ("Uzman bekliyor
+   · 1 cevap"). `getSorular` artık `gercek_cevap_sayisi` ve `deneme_sayisi`
+   döndürüyor; liste "cevap yok · uzman bekliyor" yazıyor, detay modalında
+   deneme ayrı ve ikincil bir blok olarak duruyor.
+3. Seed'de iki tutarsızlık vardı: `c2`/`c5` "bilgi bulunamadı" metnine sahipti
+   ama `bulunamadi` bayrağı yoktu; `q6` tek kaydı sonuçsuz deneme olmasına
+   rağmen "Dasi çözdü" durumundaydı. 03 §3'e göre eşleşme yoksa soru havuza
+   düşer — `q6` eskale edildi. (Havuz 5 → 10 kayıt.)
+
+**Kozmetik doldurmanın kaldırılması (Ç8 ile başlamıştı, burada tamamlandı):**
+ekran artık soran/şirket/cevap sahibi alanlarının hiçbirini uydurmuyor. Tabloda
+şirketsiz sorular "Genel mevzuat" olarak işaretleniyor.
+
+---
+
 ## Doğrulanmış ürün ilkeleri
 
 İnşa sonunda tarayıcıda test edilip doğrulanan davranışlar:
@@ -503,6 +861,14 @@ için. Cevap balonundaki butonla erişilebilir kalıyor.
 | Verified olmak kalite kontrolünden muaf değil | FR-6 | Her cevapta onay/red butonu, verified olsun olmasın |
 | AI cevabı verified'a yükseltilebilir | FR-7 | `dogrulaCevap()` — yalnızca Bilgi Uzmanı, ayrı endpoint |
 | Onaylanan kayıt hemen kaynak olur | Aşama 3 çıktısı | `kb12` onaylandıktan sonra yeni soruda referans olarak döndü |
+| KB kaydı kaynağa dayanır | 05 §3, V25 | Kaynağı olmayan kayıt onaylanamıyor; kuyrukta "Mevzuat kaynağı bağlı değil" uyarısı |
+| Rapor kararı inceleme aşamasında verilir | V40 | Açık kartta tek aksiyon "İncelemeye al"; güncelle/gerekmedi yalnızca İnceleniyor aşamasında görünüyor |
+| Kapanan rapor hangi kararla kapandığını taşır | V40 | Kapandı sekmesinde 4 kayıt: 2 "Güncellendi", 2 "Değişiklik gerekmedi" rozetiyle |
+| Eskale soruda uzman cevabı yoktur | V41 | 10 havuz kaydının hiçbirinde `tip:"uzman"` cevap yok; detayda Dasi'nin sonuçsuz denemesi görünüyor |
+| Bilgi Uzmanı soru sormaz | V41 | 33 sorunun sorabildiği roller: yalnızca operasyon + admin |
+| Şirkete özel içerik atanmış ekibe açık | Ç8 | Ecmel (MT: s1, s2, s4, s5) know-how listesinde 4 not görüyor; Kaya Otomotiv notu ve sorusu hem listede hem şirket sayfasında yok, `postKnowHow('s3')` hata döndürüyor |
+| Know-how yazanına değil şirkete bağlı | Ç8, Vizyon İlke #5 | Ecmel, aynı şirketlerdeki Ayşe ve Selin'in notlarını görüyor |
+| KB şirkete özel bilgi tutmaz | V25 | Şirket sorusundan doğan öneri, genelleştirilmeden yayına alınamıyor |
 | Flag havuza döner | PRD §4.6 | `postFlag` bildiren dışında kimseye atanmıyor |
 | PII gerekçeli flag öncelikli ve kaynak dışı | 05 §5 | Öncelikli flag listede üstte; flag'li `kb9` otomatik cevapta kaynak olarak kullanılmadı |
 | Şirket sayfası kim sorduğuna göre filtrelenmez | FR-10 | Işıldak Lojistik sayfasında Ecmel'in ve Ayşe'nin soruları birlikte |

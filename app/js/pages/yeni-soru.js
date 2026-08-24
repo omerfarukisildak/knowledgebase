@@ -148,6 +148,8 @@ async function onerileriCiz(metin) {
     [tumEtiketler, tumSirketler] = await Promise.all([
       getEtiketler({ durum: 'aktif' }), getSirketler()
     ]);
+    // Ç8: yalnızca atandığın şirketler seçilebilir (postSoru da doğrular).
+    tumSirketler = tumSirketler.filter(c => c.erisim !== false);
     const sSel = $('#sirket');
     for (const s of tumSirketler) {
       sSel.insertAdjacentHTML('beforeend', `<option value="${kacir(s.id)}">${kacir(s.ad)}</option>`);

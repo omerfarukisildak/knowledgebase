@@ -16,7 +16,7 @@ Tagging / Anlamsal Eşleştirme Motoru│
         ↓            ↓
 Otomatik Cevap    Derin Araştırma
         ↓            ↓
-        Web + Mobil + Dasi Arayüzü ←── Günlük Bülten Servisi
+        Web + Mobil + Dasi Arayüzü ←── Haftalık Bülten Servisi
 ```
 
 Sistemin kalbi **Bilgi Bankası**dır — üç kaynaktan beslenir (kullanıcı soru-cevapları, Bilgi Uzmanı'nın doğrudan girdiği içerik, günlük scraper'ın çektiği mevzuat içeriği) ve tek bir arayüzden (web/mobil, aynı deneyim) tüketilir. Onay kademesi, kaynağı ne olursa olsun her içerik için aynı kapıdan geçer.
@@ -27,7 +27,9 @@ Sistemin kalbi **Bilgi Bankası**dır — üç kaynaktan beslenir (kullanıcı s
 Kullanici       { id, ad, email, rol: operasyon|bilgi_uzmani|admin,
                   ekip: operasyon|urun|yazilim, aktif }
 
-Sirket          { id, ad, mt_id?, ogy_id?, durum: onayli|onay_bekliyor }
+Sirket          { id, ad, mt_ids[]?, mt_id?, ogy_id?, durum: onayli|onay_bekliyor }
+// mt_ids bir şirketin birden fazla Müşteri Temsilcisini taşır.
+// mt_id, eski istemciler için birincil temsilci alanı olarak korunur.
 
 MevzuatKaynak   { id, ad, url, bolum: A|B|C|D|E|F|G|H|I|J,
                   tur: resmi|kurum_duyurusu|ictihat|ozel_kaynak,
@@ -55,8 +57,9 @@ KBKaydi         { id, baslik, icerik, kaynak_soru_id?, kaynak_mevzuat_id?,
                   verified: bool, onaylayan_id?, onay_tarihi }
 
 Flag            { id, hedef_tip: soru|cevap|kb_kaydi, hedef_id,
-                  bildiren_id, gerekce, durum: acik|inceleniyor|guncellendi|kapandi,
-                  guncelleyen_id?, tarih }
+                  bildiren_id, gerekce, durum: acik|inceleniyor|kapandi,
+                  sonuc?: guncellendi|degisiklik_gerekmedi,   // yalnızca durum=kapandi iken
+                  guncelleyen_id?, tarih, guncelleme_tarihi? }
 
 Bulten          { id, tarih, ozet, kapak_gorseli_url, ilgili_mevzuat_icerik_id[], gonderim_saati }
 
@@ -119,12 +122,12 @@ Gerçek kaynak kataloğu ("Bordro ve Çalışma Hayatı Mevzuatı Kaynak Haritas
 Soru:      Açık → Otomatik cevaplandı → { Çözüldü | Eskale edildi }
                                           Eskale edildi → Havuzdan Uzman Cevapladı → Çözüldü (verified)
 KB Kaydı:  Öneri → Onay bekliyor → { Yayında (verified) | Reddedildi }
-Flag:      Açık → İnceleniyor → Güncellendi / Kapandı
+Flag:      Açık → İnceleniyor → Kapandı { sonuc: Güncellendi | Değişiklik gerekmedi }
 ```
 
 Eskalasyon havuzu kişiye atanmaz — Bilgi Uzmanı Havuzu'ndaki herkes (örn. Göksel Bey, Tuğçe Kulaksız) aynı kuyruğu görür.
 
-## 7. Günlük Bülten Servisi
+## 7. Haftalık Bülten Servisi
 
 1. Zamanlanmış görev (örn. her gün 09:00) tüm aktif `MevzuatKaynak` kayıtlarını öncelik sırasına göre tarar.
 2. Önceki taramayla karşılaştırılır, yeni/değişen `MevzuatIcerik` tespit edilir.
@@ -139,10 +142,25 @@ Eskalasyon havuzu kişiye atanmaz — Bilgi Uzmanı Havuzu'ndaki herkes (örn. G
 /uzman       → Ortak eskalasyon kuyruğu + onay kuyruğu + flag inceleme
 /admin       → Tag yönetimi, metrik paneli (genel + Bilgi Uzmanı bazlı istatistikler)
 /sirket/:id  → Şirket sayfası (geçmiş soru + know-how notları)
-/bulten      → Günlük Mevzuat Bülteni
+/bulten      → Haftalık Mevzuat Bülteni
 ```
 
-**Şirket sayfası görünümü:** `Soru` tablosunda `sirket_id` alanı dolu olan tüm kayıtlar (ve bağlı `Cevap`, `tag_id[]`) + `KnowHowNotu` tablosunda o `sirket_id`'ye ait kayıtlar birleştirilerek gösterilir. Bu görünüm **kim sorduğuna göre filtrelenmez** — Işıldak Lojistik hakkında bir MT'nin sorduğu soru, o şirketin sayfasına giren herhangi bir kullanıcı tarafından (soruyu soran kişiyle sınırlı olmaksızın) görülebilir. Erişim kontrolü "kimin MT olduğu" değil, genel rol bazlı erişim (Operasyon Uzmanı ve üzeri) üzerinden yapılır.
+**Şirket sayfası görünümü:** `Soru` tablosunda `sirket_id` alanı dolu olan tüm kayıtlar (ve bağlı `Cevap`, `tag_id[]`) + `KnowHowNotu` tablosunda o `sirket_id`'ye ait kayıtlar birleştirilerek gösterilir. Bu görünüm **kim sorduğuna göre filtrelenmez** — Işıldak Lojistik hakkında bir MT'nin sorduğu soru, o şirkete atanmış diğer MT'ler tarafından da görülür (devir teslim gereği).
+
+**Erişim kontrolü (Ç8):** Şirket kaydı ve şirket sayfası rol bazlı erişimle (Operasyon Uzmanı ve üzeri) herkese açıktır. **Şirkete özel içerik** ise şirketin atanmış ekibiyle sınırlıdır:
+
+| Görünen | Koşul |
+|---|---|
+| `Soru.gizlilik_sinifi = genel` | Koşulsuz |
+| `Soru.gizlilik_sinifi = sirkete_ozel \| kisisel_veri` | `kullanici.id ∈ Sirket.mt_ids` ∨ `kullanici.id = Sirket.ogy_id` ∨ `rol ∈ {bilgi_uzmani, admin}` ∨ `kullanici.id = Soru.soran_id` |
+| `KnowHowNotu` | `kullanici.id ∈ Sirket.mt_ids` ∨ `kullanici.id = Sirket.ogy_id` ∨ `rol ∈ {bilgi_uzmani, admin}` |
+
+Kural **tek noktada, servis katmanında** uygulanır (prototipte `api-client.js` →
+`sirketErisimVar()` / `soruGorunur()`; hedef mimaride API katmanı). Ekran filtresi
+olarak uygulanmaz — liste, arama, asistan cevabı ve doğrudan kayıt erişimi
+(`GET /api/sorular/:id`) aynı kapıdan geçer. Yazma tarafı da aynı kurala tabidir:
+atanmadığın şirkete know-how notu eklenemez, o şirketle soru ilişkilendirilemez.
+Görülemeyen kayıtlar sayaç ve özet rakamlarına da girmez.
 
 Rol bazlı erişim, hedef mimaride SSO üzerinden gelen kimlikle eşleştirilir (bkz. §11).
 

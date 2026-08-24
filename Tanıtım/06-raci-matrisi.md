@@ -15,7 +15,7 @@
 | Şirket kaydı yönetimi/birleştirme | C | C | R/A | I | — |
 | Mevzuat kaynak kataloğu güncelleme (yeni kaynak ekleme) | — | C | R | A | C |
 | Günlük tarama servisinin sağlığı (hata, kesinti) | I | I | I | A | R |
-| Günlük Bülten içeriği | I | C | I | A | R |
+| Haftalık Bülten içeriği | I | C | I | A | R |
 | Derin Araştırma kaynak haritası (etiket → kaynak eşlemesi) | C | R | C | A | R |
 | KVKK/PII kuralları tanımlama | I | C | C | A | R |
 | SSO entegrasyonu | I | I | I | A | R |

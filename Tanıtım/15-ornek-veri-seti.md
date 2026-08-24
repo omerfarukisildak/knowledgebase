@@ -23,12 +23,12 @@ Bu, aynı zamanda gerçek mevzuat kaynak entegrasyonunun (bkz. 03-veri-modeli-ve
 `mock-data.js` şu veri setlerini içerir (veri modeliyle birebir uyumlu, bkz. 03-veri-modeli-ve-mimari.md §2):
 
 - **5 kullanıcı** — Ayşe (operasyon/MT), Ecmel (operasyon/MT), Göksel Bey ve Tuğçe Kulaksız (Bilgi Uzmanı Havuzu), Ömer (Admin/PO)
-- **3 şirket** — Yılmaz Tekstil, Işıldak Lojistik, Kaya Otomotiv
+- **3 şirket** — Ergene Tekstil, Işıldak Lojistik, Kaya Otomotiv
 - **9 etiket** — gerçek mevzuat konularına göre (sgk-bildirimi, resmi-tatil-ucreti, fazla-mesai, kvkk vb.)
 - **8 KB kaydı** — yayında, verified, yukarıdaki kaynaklardan özetlenmiş
 - **2 örnek soru** — biri eskale durumda (ortak havuzda bekliyor), biri otomatik cevapla çözülmüş — demo akışı için iki farklı durumu gösterir
-- **2 know-how notu** — Işıldak Lojistik ve Yılmaz Tekstil için örnek şirket-özel bilgi (devir teslim senaryosunu demo etmek için)
-- **3 bülten kaydı** — Günlük Mevzuat Bülteni ekranını doldurmak için
+- **2 know-how notu** — Işıldak Lojistik ve Ergene Tekstil için örnek şirket-özel bilgi (devir teslim senaryosunu demo etmek için)
+- **Haftalık bülten sayıları** — Haftalık Mevzuat Bülteni ekranını doldurmak için (her sayı bir Pazartesi)
 
 ## 3. Kullanım
 

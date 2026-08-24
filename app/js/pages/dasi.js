@@ -884,6 +884,9 @@ async function derinArastirmaYap(soruId, btn) {
     [tumEtiketler, tumSirketler] = await Promise.all([
       getEtiketler({ durum: 'aktif' }), getSirketler()
     ]);
+    // Ç8: yalnızca MT/OGY olarak atandığın şirketlerle soru ilişkilendirilebilir
+    // (api-client.js postSoru aynı kuralı sunucu tarafında da uygular).
+    tumSirketler = tumSirketler.filter(c => c.erisim !== false);
 
     const sSel = $('#soru-sirket');
     for (const s of tumSirketler) {

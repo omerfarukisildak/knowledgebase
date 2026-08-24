@@ -37,7 +37,7 @@
 - **Hedefi:** Şirkete özel bilgiye (iş akışı profili, geçmiş sorular, know-how) kolayca ulaşmak; kendisi ayrıldığında/değiştiğinde bu bilginin kaybolmadan devredilmesini sağlamak.
 - **Sıkıntısı:** Şirkete özel bilgi genelde MT'nin kişisel deneyiminde birikiyor; MT değiştiğinde (örn. Ayşe ayrılıp yerine yeni biri geldiğinde) bu bilgi resmi olarak hiçbir yerde yazılı değil.
 - **Sistemden beklentisi:** Şirketin iş akışı profiline ve geçmiş soru/cevaplarına erişebilmek, chat üzerinden bu bilgiye dayanarak soru sorabilmek.
-- **Önemli not:** Bu erişim yalnızca o an atanmış MT ile sınırlı değildir — bir şirketle ilgili yardımcı olması gereken herhangi bir çalışan (örn. destek amaçlı soru soran başka bir operasyon çalışanı) da o şirketin profiline erişip chat üzerinden soru sorabilmelidir. Kısıtlama "kimin MT olduğu" değil, "kimin o an bilgiye ihtiyacı olduğu" üzerinden düşünülmelidir.
+- **Önemli not (Ç8 ile güncellendi):** Erişim, o an atanmış **tek** kişiyle sınırlı değildir — bir şirkete birden fazla MT atanabilir (`mt_ids` çoğuldur) ve bir kişi birden fazla şirkette MT/OGY olabilir. Aynı şirkete atanmış tüm MT'ler, o şirketin OGY'si ve Bilgi Uzmanı/Admin, notu kim yazmış olursa olsun aynı şirket-özel bilgiyi görür — devir teslim böyle çalışır. **Ancak** şirkete özel içerik (sirkete_ozel/kisisel_veri sorular + know-how notları) atanmamış çalışanlara açık değildir: şirket sayfası ve şirket kaydı herkese görünür, içeriği atanmış ekibe özeldir. Destek amaçlı geçici erişim için gerekçeli "break-glass" seçeneği değerlendirildi, bu turda alınmadı (bkz. NOTLAR.md §34).
 
 ## 2. Kapsam — MoSCoW
 
@@ -51,12 +51,12 @@
 - **Bilgi Uzmanı'nın AI cevabını inceleyip verified'a yükseltmesi**
 - Onay kademesi (tüm içerik için — kullanıcı üretimi ve otomatik çekilen mevzuat içeriği dahil, tek tip onay süreci)
 - **Rapor/Flag mekanizması** — bir soruyu/cevabı gören herhangi biri (örn. bir MT), bilginin güncelliğini yitirdiğini fark ederse "flag" ile bildirebilir. Bu bildirim, o soruyu cevaplayan/onaylayan Bilgi Uzmanı havuzuna (Göksel Bey, Tuğçe Kulaksız) geri döner; onlar bilgiyi inceleyip günceller, güncellenmiş cevap sistemde gösterilir.
-- Şirket sayfası — o şirketle ilişkilendirilmiş tüm soru/cevap/etiketler (kim sorduğuna bakılmaksızın) + know-how notları; herkese açık, atanmış MT ile sınırlı değil
+- Şirket sayfası — o şirketle ilişkilendirilmiş tüm soru/cevap/etiketler (kim sorduğuna bakılmaksızın) + know-how notları; sayfa herkese açık, **şirkete özel içerik** atanmış MT/OGY + Bilgi Uzmanı/Admin ile sınırlı (Ç8)
 - Tag yönetimi (Admin)
 - Rol bazlı erişim (Operasyon Uzmanı / Bilgi Uzmanı / Admin)
 - Mevzuat kaynaklarından günlük otomatik veri çekme (gerçek kaynak kataloğu mevcut — bkz. Teknik Mimari)
 - **Temel metrik paneli** (soru hacmi, çözüm oranı, eskalasyon oranı)
-- **Günlük Mevzuat Bülteni** — her gün belirli bir saatte (örn. 09:00) tüm kaynaklar taranır, yeni/değişen içerik bir bülten ekranında toplanır; kullanıcılar soru sormadan da güncel kalabilir (isim henüz belirlenmedi)
+- **Haftalık Mevzuat Bülteni** — her Pazartesi belirli bir saatte (örn. 09:00) bir haftanın kaynak taraması toplanır, yeni/değişen içerik bir bülten sayısında yayımlanır; kullanıcılar soru sormadan da güncel kalabilir (isim henüz belirlenmedi)
 - **Mobil** — ürün web ile eş zamanlı, mobil olarak da geliştirilecek (aynı deneyim, çok kanallı erişim)
 
 ### Should Have (Faz 1 sonrası, yakın öncelik)
