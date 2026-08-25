@@ -32,8 +32,8 @@ const YETKILER = [
   { ad: 'Verified statüsü verme', operasyon: 'yok', bilgi_uzmani: 'tam', admin: 'yok',
     not: 'RACI: yalnızca Bilgi Uzmanı Havuzu R/A.' },
   { ad: 'AI cevabını verified\'a yükseltme', operasyon: 'yok', bilgi_uzmani: 'tam', admin: 'yok' },
-  { ad: 'KB kaydı onay / red', operasyon: 'yok', bilgi_uzmani: 'tam', admin: 'okur',
-    not: 'RACI: Bilgi Uzmanı Havuzu R/A, Admin I.' },
+  { ad: 'Cevabı Bilgi Bankası kaydına dönüştürme', operasyon: 'yok', bilgi_uzmani: 'tam', admin: 'okur',
+    not: 'V44: onay kademesi kaldırıldı. Uzman cevabı doğrudan kalıcı bilgiye dönüşür; şirkete özel içeriğin genelleştirilmesi kaydı yazma anında zorunlu.' },
   { ad: 'KB kaydı güncelleme (sürümleme)', operasyon: 'yok', bilgi_uzmani: 'tam', admin: 'yok' },
   { ad: 'Flag inceleme ve kapatma', operasyon: 'yok', bilgi_uzmani: 'tam', admin: 'okur' },
   { ad: 'Tag taksonomisi yönetimi', operasyon: 'yok', bilgi_uzmani: 'tam', admin: 'tam',
@@ -133,8 +133,9 @@ function rolOzeti(kullanicilar) {
       <div class="ds-kart-baslik">${ikon('info')}<h3>Henüz uygulanmayan yetki kuralları</h3></div>
       <ul class="ds-kucuk ds-soluk" style="padding-left:18px;margin:0;line-height:1.9">
         <li><strong>Dört göz ilkesi</strong> (cevaplayan ≠ onaylayan) — PRD §11 ve
-            04-KVKK §12'de açık soru; KVKK danışmanıyla teyit edilecek. Prototipte
-            aynı uzman hem cevaplayıp hem onaylayabilir.</li>
+            04-KVKK §12'de açık soru. V44 ile KB onay kademesi kaldırıldığı için
+            prototipte ikinci bir göz hiç yok: uzman cevabı doğrudan kalıcı bilgi
+            oluyor. Kalite kontrolü sonradan işliyor (rapor/flag akışı + sürümleme).</li>
         <li><strong>SSO tabanlı rol türetme</strong> — 04-KVKK §10; prototipte rol
             mock login ile seçilir.</li>
         <li><strong>Ham PII görüntüleme yetkisi ve audit log</strong> — 04-KVKK §5-6;

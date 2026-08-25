@@ -58,15 +58,13 @@ function ciz(m) {
       ${metrik(m.genel.soru_hacmi, 'Toplam soru')}
       ${metrik(m.genel.cozuldu, 'Çözüldü')}
       ${metrik(m.genel.eskale, 'Uzman bekliyor')}
-      ${metrik(m.genel.acik, 'Açık / cevap bekliyor')}
     </div>
 
     <h2 style="margin:26px 0 12px">Bilgi Bankası</h2>
     <div class="ds-metrikler">
-      ${metrik(m.kb.yayinda, 'Yayında')}
-      ${metrik(m.kb.verified, 'Doğrulanmış (verified)')}
-      ${metrik(m.kb.onay_bekliyor, 'Onay bekliyor')}
-      ${metrik(m.kb.reddedildi, 'Reddedildi')}
+      ${metrik(m.kb.kayit, 'Bilgi kaydı')}
+      ${metrik(m.kb.kaynakli, 'Mevzuat kaynağına bağlı')}
+      ${metrik(m.kb.surumlenen, 'Sürüm geçmişi olan')}
     </div>
 
     <h2 style="margin:26px 0 12px">Bilgi Uzmanı Havuzu</h2>
@@ -77,7 +75,6 @@ function ciz(m) {
       ? `<div class="ds-tablo-sarici"><table class="ds-tablo">
           <thead><tr><th>Uzman</th><th class="sag">Cevapladığı soru</th>
             <th class="sag">Ortalama cevaplama süresi</th>
-            <th class="sag">Onayladığı KB kaydı</th>
             <th class="sag">Doğruladığı cevap</th></tr></thead>
           <tbody>${m.uzmanlar.map(u => `<tr>
             <td>${kacir(u.ad)}</td>
@@ -85,7 +82,6 @@ function ciz(m) {
             <td class="sag">${u.ortalama_cevaplama_saati === null
               ? '<span class="ds-soluk">veri yok</span>'
               : kacir(saatSure(u.ortalama_cevaplama_saati))}</td>
-            <td class="sag">${u.onayladigi_kb}</td>
             <td class="sag">${u.dogruladigi_cevap}</td>
           </tr>`).join('')}</tbody></table></div>`
       : bosDurum('Havuzda kayıtlı Bilgi Uzmanı yok')}

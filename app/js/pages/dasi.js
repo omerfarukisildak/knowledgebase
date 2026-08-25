@@ -128,7 +128,7 @@ function girisHTML() {
 }
 
 async function onerilerHTML() {
-  const kayitlar = await getKBKayitlari({ durum: 'yayinda' });
+  const kayitlar = await getKBKayitlari();
   const secim = kayitlar.filter(k => !k.sirket_id).slice(0, 4);
   if (!secim.length) return '';
   return `<div class="ds-oneriler">${secim.map((k, i) => `
@@ -274,11 +274,31 @@ function cevapBalonu(cevap, soru) {
   const uzman = cevap.tip === 'uzman';
   const derin = cevap.tip === 'derin_arastirma';
 
+  const belgeliCevap = (cevap.dokuman_referanslari || []).length > 0;
   const tipRozet = uzman
     ? `<span class="ds-rozet yesil">${ikon('verify')}Uzman cevabı</span>`
     : derin
       ? `<span class="ds-rozet mor">${ikon('search')}Derin Araştırma</span>`
       : `<span class="ds-rozet mavi">${ikon('sparkles')}Otomatik cevap</span>`;
+  const belgeRozet = belgeliCevap
+    ? `<span class="ds-rozet amber">${ikon('doc')}Şirket belgesinden</span>`
+    : '';
+
+  // V42 — Dasi şirket dosyasındaki belgeleri de okur. Belge kaynağı KB kaydından
+  // ayrı gösterilir: kullanıcı cevabın şirkete özel bir belgeden geldiğini
+  // görmeli ve tek tıkla o belgenin ilgili BÖLÜMÜNÜ açabilmeli.
+  const belgeKaynaklari = (cevap.dokuman_referanslari || []).length
+    ? `<div class="ds-kaynaklar ds-belge-kaynaklar">
+        <div class="ds-kucuk ds-soluk" style="margin-bottom:4px">Şirket dosyasındaki belgeler:</div>
+        ${cevap.dokuman_referanslari.map(r => `
+          <div class="ds-kaynak-satir">
+            <span class="ds-belge-kaynak-ikon">${ikon('doc')}</span>
+            <a href="sirket.html?id=${encodeURIComponent(r.sirket_id)}&dokuman=${encodeURIComponent(r.dokuman_id)}&bolum=${encodeURIComponent(r.bolum_no)}">
+              ${kacir(r.ad)}</a>
+            <span class="ds-belge-kaynak-bolum">${kacir(r.bolum_baslik)}</span>
+          </div>`).join('')}
+       </div>`
+    : '';
 
   const kaynaklar = (cevap.taranan_kaynaklar || []).length
     ? `<div class="ds-kaynaklar">
@@ -340,12 +360,12 @@ function cevapBalonu(cevap, soru) {
 
   return dasiMesaji(`
     <div class="ds-satiraralik" style="margin-bottom:8px">
-      ${tipRozet}${verifiedRozet(cevap.verified)}
+      ${tipRozet}${belgeRozet}${verifiedRozet(cevap.verified)}
       ${cevap.degerlendirme ? rozet(cevap.degerlendirme === 'yeterli' ? 'cozuldu' : 'eskale_edildi') : ''}
     </div>
     <div class="ds-balon-metin">${kacir(cevap.metin)}</div>
     ${maskeliNot(cevap.maskeli)}
-    ${kaynaklar}${uyarilar}
+    ${belgeKaynaklari}${kaynaklar}${uyarilar}
     ${aksiyonlar.length ? `<div class="ds-satir-aksiyon">${aksiyonlar.join('')}</div>` : ''}
     ${degerlendirme}`,
     { sinif: bulunamadi ? 'uyari' : '' });

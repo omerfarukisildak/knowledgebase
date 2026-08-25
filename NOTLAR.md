@@ -848,6 +848,114 @@ ekran artık soran/şirket/cevap sahibi alanlarının hiçbirini uydurmuyor. Tab
 
 ---
 
+## 37. Şirket dokümanları: yükleme, önizleme, indirme + Dasi'nin okuması (V42)
+
+**Ne eklendi:** Şirket sayfasına üçüncü bir sekme — **Dokümanlar**. Şirket dosyasına
+belge yüklenir (sürükle-bırak veya dosya seç), belge modalda **önizlenir**, istenirse
+**indirilir**, yetkiliyse **kaldırılır**. Dasi bu belgeleri okur: sorunun bağlandığı
+şirketin belgeleri, Bilgi Bankası kayıtlarıyla birlikte kaynak olarak taranır ve
+cevabın altında "Şirket dosyasındaki belgeler" başlığıyla, **belge + bölüm** olarak
+gösterilir. Bağlantı `sirket.html?id=…&dokuman=…&bolum=…` önizlemeyi açar ve Dasi'nin
+kullandığı bölümü vurgular.
+
+**Neden ayrı bir koleksiyon (belge ≠ know-how ≠ KB kaydı):**
+- KB kaydı **genel** bilgidir ve şirkete bağlanmaz (V25). Belge tanımı gereği şirkete özeldir.
+- Know-how notu **yazılı olmayan** bilgidir; belge zaten yazılı bir kaynaktır ve
+  sürüm/dosya/boyut gibi kimliği vardır.
+- Bu yüzden `sirketDokumanlari` ayrı koleksiyon, ayrı sözleşme fonksiyonları:
+  `getSirketDokumanlari`, `getDokuman`, `postDokuman`, `silDokuman`
+  (13 §2.2 ikinci tur eklemesi — backend'de `/api/sirketler/:id/dokumanlar`).
+
+**Erişim (Ç8'in devamı):** belge, know-how notlarıyla aynı kapıdan geçer
+(`sirketErisimVar`). Atanmamış kullanıcı belge listesini görmez, sayaçta hacim
+sızmaz, doğrudan bağlantı da açılmaz — deep link erişim yoksa hata mesajı döndürür.
+Kapı yalnızca `api-client.js`'te; Dasi de aynı fonksiyonlardan geçtiği için
+"göremediğin belgeden cevap üretilmez" kuralını miras alır.
+
+**Dürüstlük kuralının belge tarafı (03 §3 / Vizyon İlke #1):** Dasi yalnızca metni
+çıkarılmış (`dasi_indeksli: true`, `durum: 'hazir'`) belgeleri kaynak olarak
+kullanır. Metni olmayan belge listede "İndekslenmedi" rozetiyle görünür — kullanıcı
+o belgenin cevapta çıkmayacağını ekranda görür. Seed'deki `dok5` bilinçli olarak bu
+durumdadır.
+
+**Eşleşme motoru:** `dokumanEslesmesiBul` bölüm bazında çalışır ve KB eşleşmesiyle
+aynı kuralı uygular — nitelendirme yalnızca gerçek metin örtüşmesine bakar, etiket
+sadece sıralamayı iyileştirir. Ek olarak **şirket şartı** vardır: soruda şirket
+seçilmemişse belge hiç okunmaz (şirkete özel bir belgeden gelen cevabın başka bir
+şirkete verilmesi hem yanlış hem Ç8 ihlali olurdu). Belge ve KB birlikte eşleştiğinde
+cevap iki blok hâlinde döner; metin örtüşmesi daha yüksek olan blok başa yazılır.
+
+**⚠️ Prototip sınırı — dosya baytları:** gerçek dosya deposu (S3/Blob) yok.
+Oturum içinde yüklenen dosyanın veri URL'i `api-client.js`'teki bellek deposunda
+(`dosyaDepo`, 4 MB üstü dosyada hiç tutulmaz) durur; sekme kapanınca kaybolur ve
+`sessionStorage`'a yazılmaz (kota). Bu yüzden:
+- Oturum içinde yüklenen PDF gerçek dosya olarak önizlenir ve indirilir.
+- Seed belgelerinde ve önceki oturumların belgelerinde önizleme, çıkarılan
+  bölümlerden "kâğıt" görünümüyle üretilir; indirme belge metnini `.txt` olarak verir
+  ve kullanıcıya bunun neden böyle olduğu toast ile söylenir.
+- Metin çıkarımı prototipte yalnızca düz metin türlerinde (`txt/md/csv/eml`) otomatik.
+  PDF/Word'de metin alanı kullanıcıya bırakılır; boş bırakılırsa belge yüklenir ama
+  indekslenmez. Gerçek ortamda bu iş sunucudaki çıkarım/OCR servisine geçer —
+  `postDokuman` imzası aynı kalır.
+
+**Yan düzeltme:** şirket profilindeki etiket çipleri `# # fesih` görünüyordu; '#'
+işaretini hem metin hem `.ds-etiket::before` basıyordu. Metindeki kopya kaldırıldı.
+
+---
+
+## 38. Doğrulama Kuyruğu kaldırıldı, KB kaydından onay alanları çıktı (V44)
+
+**Karar (kullanıcı):** Bilgi Bankası'na kayıt girmek için onay kademesi olmayacak.
+`dogrulama.html` ekranı tamamen kaldırıldı; KB kaydında **durum**, **onaylayan** ve
+**onay tarihi** alanları yok.
+
+**Ne değişti:**
+
+| Alan | Önce | Sonra |
+|---|---|---|
+| Ekran | `dogrulama.html` (onay kuyruğu) | yok — dosya, sidebar maddesi, sayaç ve bildirim satırı silindi |
+| Servis | `getOnayKuyrugu`, `hazirlaKBKaydi`, `onaylaKBKaydi`, `reddetKBKaydi`, `postKBOnerisi` | tek fonksiyon: `postKBKaydi` (doğrudan yazar) |
+| KB kaydı | `durum` + `verified` + `onaylayan_id` + `onay_tarihi` | `verified` + `tarih` (kayıt tarihi) |
+| Soru bağı | `q.kb_onerisi_id` | `q.kb_kayit_id` |
+| Sayaçlar | `sayaclar.dogrulama` | kaldırıldı |
+| Metrikler | KB: yayında / onay bekliyor / reddedildi; uzman: onayladığı KB | KB: kayıt / kaynağa bağlı / sürümlenen; uzman satırından onay kolonu çıktı |
+| Bilgi Bankası tablosu | 6 kolon (… Onaylayan · Onay tarihi · Durum) | 3 kolon: Bilgi kaydı · Etiketler · Kaynak |
+| KB detayı | durum rozeti + onaylayan şeridi + red gerekçesi | yalnız içerik, etiketler, kaynak, sürüm geçmişi |
+
+**Seed:** `kb12`, `kb13`, `kb14` onay kuyruğunu doldurmak için `onay_bekliyor`
+durumundaydı — artık doğrudan yayında (`verified: true`, `tarih` verildi).
+`reddedildi` durumlu örnek kayıt `kb15` **silindi**: red diye bir hâl kalmadı.
+`c19` cevabının ona işaret eden referansı `kb8`'e çevrildi (kırık referans kalmasın).
+KB kayıt sayısı 32 → 31.
+
+**Onayla birlikte kaybolabilecek iki kural yazma anına taşındı** (`postKBKaydi`):
+1. **Genel bilgi kuralı (V25):** şirkete özel içerik KB'ye giremez. Kayıt
+   `sirket_id: null` ile yazılır ve `gizlilik_sinifi: 'sirkete_ozel'` gelirse
+   hata döner. Havuz ekranındaki "Bilgi Bankası kaydı oluştur" formu bu yüzden
+   artık bir onay diyaloğu değil, **düzenlenebilir başlık/içerik formu**: şirkete
+   bağlı sorularda uzmanı içeriği genelleştirmeye açıkça çağırıyor.
+2. **Kaynak yalnızca uzman cevabı:** AI / Derin Araştırma cevabı doğrudan kalıcı
+   bilgiye dönüşemez (03 §3, Vizyon İlke #1).
+
+**⚠️ Bilinçli olarak zayıflayan kural — kaynağa dayalılık (05 §3):** eskiden
+"kaynağa bağlanmamış kayıt yayına alınamaz" onay anında zorlanıyordu. Onay
+kademesi kalkınca `kaynak_mevzuat_id` **opsiyonel** hâle geldi; kayıt kaynaksız
+da eklenebiliyor ve ekranda kaynak hücresi "—" gösteriyor (kaynak varmış gibi
+gösterilmiyor). İstenirse havuz formuna mevzuat içeriği seçici eklenip kural
+tekrar zorunlu hâle getirilebilir — bu bir sonraki turun kararı.
+
+**⚠️ `verified` alanı ne anlama geliyor:** KB kaydındaki `verified` eskiden "uzman
+onayı tamamlandı" demekti. Onay kalkınca yeni kayıtlar `verified: true` ile
+yazılıyor (yazan zaten Bilgi Uzmanı) ve seed'deki tüm kayıtlar da `true` — yani
+alan artık ayırt edici bilgi taşımıyor. Bilgi Bankası UI'ı yenilenirken bu alanın
+kalıp kalmayacağına karar verilmeli.
+
+**Dört göz ilkesi:** PRD §11'de zaten açık soruydu; artık prototipte ikinci göz
+hiç yok. Kalite kontrolü **sonradan** işliyor: rapor (flag) akışı + sürümleme.
+`roller.html`'deki "Henüz uygulanmayan yetki kuralları" bloğu bunu söylüyor.
+
+---
+
 ## Doğrulanmış ürün ilkeleri
 
 İnşa sonunda tarayıcıda test edilip doğrulanan davranışlar:
@@ -855,13 +963,13 @@ ekran artık soran/şirket/cevap sahibi alanlarının hiçbirini uydurmuyor. Tab
 | İlke | Kaynak | Doğrulama |
 |---|---|---|
 | Uydurma cevap üretilmez | Vizyon İlke #1 | Eşleşmeyen soru → "Bu konuda kayıtlı bilgi bulunamadı.", referans listesi boş |
-| Kaynak türü onay ihtiyacını değiştirmez | Vizyon İlke #2, 05 §2 | Doğrulama kuyruğunda kullanıcı sorusundan ve mevzuat taramasından gelen kayıtlar yan yana, rozetle ayrılmış |
+| ~~Kaynak türü onay ihtiyacını değiştirmez~~ | Vizyon İlke #2, 05 §2 | V44: onay kademesi kaldırıldı, doğrulama kuyruğu yok — bu ilkenin ekran karşılığı kalmadı (bkz. §38) |
 | Havuz kişiye atanmaz | PRD §3 | `getHavuz()` atama alanı taşımıyor; iki uzman da aynı listeyi görüyor |
 | Uzman cevabı otomatik verified | FR-5 | `cevaplaSoru` → `verified: true`, `verified_by` dolu |
-| Verified olmak kalite kontrolünden muaf değil | FR-6 | Her cevapta onay/red butonu, verified olsun olmasın |
+| Verified olmak kalite kontrolünden muaf değil | FR-6 | Her cevapta onay/red geribildirimi, verified olsun olmasın |
 | AI cevabı verified'a yükseltilebilir | FR-7 | `dogrulaCevap()` — yalnızca Bilgi Uzmanı, ayrı endpoint |
-| Onaylanan kayıt hemen kaynak olur | Aşama 3 çıktısı | `kb12` onaylandıktan sonra yeni soruda referans olarak döndü |
-| KB kaydı kaynağa dayanır | 05 §3, V25 | Kaynağı olmayan kayıt onaylanamıyor; kuyrukta "Mevzuat kaynağı bağlı değil" uyarısı |
+| Yazılan kayıt hemen kaynak olur | Aşama 3 çıktısı, V44 | Havuzda cevaplanan `q1`'den oluşturulan kayıt, aynı oturumda yeni bir soruda referans olarak döndü |
+| KB kaydı kaynağa dayanır | 05 §3, V25 | V44'ten sonra zorunlu değil: kaynaksız kayıt tabloda "—", detayda "kaynağa bağlanmamış" uyarısıyla görünür (bkz. §38) |
 | Rapor kararı inceleme aşamasında verilir | V40 | Açık kartta tek aksiyon "İncelemeye al"; güncelle/gerekmedi yalnızca İnceleniyor aşamasında görünüyor |
 | Kapanan rapor hangi kararla kapandığını taşır | V40 | Kapandı sekmesinde 4 kayıt: 2 "Güncellendi", 2 "Değişiklik gerekmedi" rozetiyle |
 | Eskale soruda uzman cevabı yoktur | V41 | 10 havuz kaydının hiçbirinde `tip:"uzman"` cevap yok; detayda Dasi'nin sonuçsuz denemesi görünüyor |
@@ -876,6 +984,9 @@ ekran artık soran/şirket/cevap sahibi alanlarının hiçbirini uydurmuyor. Tab
 | Kaynak önceliği sırası | 03 §5, K-1 | Derin Araştırma kaynakları `[1, 1, 2]` sırasıyla döndü |
 | İçtihat uyarısı | 03 §5, K-3 | İçtihat kaynağı taranan cevapta uyarı görünüyor |
 | Maskeleme | 04-KVKK §4 | `kisisel_veri` sınıfında `A*** Y***`; `genel` sınıfta maskeleme yok |
+| Şirket belgesi atanmış ekibe açık | Ç8, V42 | Ecmel (s3'e atanmamış) Kaya Otomotiv'de belge listesi yerine "Belgeler gizli" görüyor; `sirket.html?id=s3&dokuman=dok6` bağlantısı erişim hatası döndürüyor |
+| Dasi yalnızca indekslenmiş belgeyi okur | 03 §3, V42 | `dok5` "İndekslenmedi" rozetiyle listede duruyor, cevaplarda kaynak olarak çıkmıyor |
+| Belge kaynağı bölüm düzeyinde izlenir | V42 | Puantaj sorusunda cevap `dok1 · 1. Puantaj kapanışı` bloğuyla döndü; kaynak bağlantısı o bölümü vurgulayarak açtı |
 | Harici istek yok | 04-KVKK §7 | `performance.getEntriesByType('resource')` → sıfır harici kaynak |
 
 ---

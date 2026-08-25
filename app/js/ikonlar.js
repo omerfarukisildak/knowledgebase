@@ -49,6 +49,8 @@ const YOLLAR = {
   check:    '<path d="M5 12.6l4.4 4.4L19 7.4"/>',
   x:        '<path d="M6 6l12 12M18 6L6 18"/>',
   pencil:   '<path d="M4.6 19.4l.8-3.6L15.8 5.4a1.8 1.8 0 012.6 0l1.2 1.2a1.8 1.8 0 010 2.6L9.2 19.4z"/><path d="M14.6 6.6l2.8 2.8"/>',
+  download: '<path d="M12 4v10.6"/><path d="M8.2 11.2L12 15l3.8-3.8"/><path d="M4.8 19.4h14.4"/>',
+  upload:   '<path d="M12 19.4V8.8"/><path d="M8.2 12.6L12 8.8l3.8 3.8"/><path d="M4.8 4.6h14.4"/>',
   info:     '<circle cx="12" cy="12" r="8.8"/><path d="M12 11v5.4"/><circle cx="12" cy="7.9" r=".9" fill="currentColor" stroke="none"/>'
 };
 

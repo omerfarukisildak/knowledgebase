@@ -12,7 +12,7 @@ import { pwaKur } from '../app-shell.js';
 
 const ROL_ACIKLAMA = {
   operasyon: 'Soru sorar, cevabı değerlendirir, eskale eder, flag gönderir.',
-  bilgi_uzmani: 'Operasyon yetkilerinin tümü + ortak havuzdan cevaplama, KB onayı, flag inceleme.',
+  bilgi_uzmani: 'Operasyon yetkilerinin tümü + ortak havuzdan cevaplama, Bilgi Bankası kaydı yazma, flag inceleme.',
   admin: 'Tag taksonomisi, kullanıcı/rol yönetimi, metrik paneli, şirket birleştirme.'
 };
 

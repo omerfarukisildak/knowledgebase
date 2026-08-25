@@ -11,6 +11,7 @@
 // ╚══════════════════════════════════════════════════════════════════════════╝
 
 import * as seed from './mock-data.js';
+import { DOKUMAN_TURLERI, DOKUMAN_YUKLEME } from './config.js';
 import { log, hata } from './log.js';
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -22,13 +23,13 @@ import { log, hata } from './log.js';
 // çağırmaz. Sekme kapanınca sıfırlanır, mock-data.js seed kaynağı olarak kalır.
 // ═══════════════════════════════════════════════════════════════════════════
 
-const STORE_KEY = 'ds-kb-store-v7';   // V41: soru/cevap seed'i büyüdü (u8 + q13-q33) ve flag seed'i değişti (durum → durum + sonuc). Seed her değiştiğinde bu sürüm artırılır.
+const STORE_KEY = 'ds-kb-store-v10';  // V44: KB onay kademesi kaldırıldı (durum/onaylayan/onay_tarihi alanları gitti). Seed her değiştiğinde bu sürüm artırılır.
 const OTURUM_KEY = 'ds-kb-oturum-v1';
 
 const KOLEKSIYONLAR = [
   'kullanicilar', 'sirketler', 'etiketler', 'mevzuatKaynaklar', 'mevzuatIcerik',
   'kbKayitlari', 'sorular', 'cevaplar', 'geribildirimler', 'flaglar',
-  'knowHowNotlari', 'bulten'
+  'knowHowNotlari', 'bulten', 'sirketDokumanlari'
 ];
 
 function tazeSeed() {
@@ -45,7 +46,8 @@ function tazeSeed() {
     geribildirimler: yapKopya(seed.mockGeribildirimler),
     flaglar: yapKopya(seed.mockFlaglar),
     knowHowNotlari: yapKopya(seed.mockKnowHowNotlari),
-    bulten: yapKopya(seed.mockBulten)
+    bulten: yapKopya(seed.mockBulten),
+    sirketDokumanlari: yapKopya(seed.mockSirketDokumanlari)
   };
 }
 
@@ -309,10 +311,13 @@ export async function getSoru(id) {
 }
 
 /**
- * POST /api/sorular — Yeni soru oluştur (otomatik cevap tetiklenir)
+ * POST /api/sorular — Yeni soru oluştur
  * Parametreler (13 §2.1 ile genişletildi): gizlilik_sinifi, kaynak_tercihi
+ * V43: `otomatik_cevap` — Dasi sohbetinde true (KB/belge taraması yapılır),
+ *   "Yeni Soru Sor" formunda false. Form, uzmana soru sorma yoludur; kayıt
+ *   tarama yapılmadan doğrudan ortak havuza düşer.
  */
-export async function postSoru({ metin, sirket_id = null, tag_id = [], gizlilik_sinifi = 'genel', kaynak_tercihi = 'resmi_mevzuat' } = {}) {
+export async function postSoru({ metin, sirket_id = null, tag_id = [], gizlilik_sinifi = 'genel', kaynak_tercihi = 'resmi_mevzuat', otomatik_cevap = true } = {}) {
   if (!metin || !metin.trim()) throw new Error('Soru metni boş olamaz.');
   // Dasi bu süre boyunca THINKING state'inde kalır (14 §2). Başlangıçta 240 ms
   // vardı: gerçek bir RAG sorgusu saniyeler sürdüğü için hem thinking animasyonu
@@ -334,7 +339,11 @@ export async function postSoru({ metin, sirket_id = null, tag_id = [], gizlilik_
     soran_id: kullanici.id,
     sirket_id: sirket_id || null,
     tag_id: Array.isArray(tag_id) ? tag_id : [],
-    durum: 'acik',
+    // V43: soru yaşam döngüsünde 'acik' ara durumu yok. Kayıt ya Dasi'nin
+    // cevabıyla 'otomatik_cevaplandi' olur ya da ortak havuzda 'eskale_edildi'
+    // olarak bekler — kullanıcıya asla durumsuz/boş bir satır görünmez.
+    durum: 'eskale_edildi',
+    eskalasyon_tarihi: simdi(),
     created_at: simdi(),
     gizlilik_sinifi,
     kaynak_tercihi
@@ -343,32 +352,56 @@ export async function postSoru({ metin, sirket_id = null, tag_id = [], gizlilik_
 
   // ─── Otomatik cevap motoru ───
   // 11 §2: MOCK — basit metin/etiket eşleşmesi. 03 §3: eşleşme yoksa asla uydurulmaz.
-  const eslesme = kbEslesmesiBul(s, soru);
+  const eslesme = otomatik_cevap ? kbEslesmesiBul(s, soru) : [];
+  // V42: Dasi, Bilgi Bankası'nın yanında sorunun bağlandığı ŞİRKETİN
+  // dosyasındaki belgeleri de okur. Belge, o şirkete özel operasyonel gerçeği
+  // taşıdığı için mevzuat kaydından daha spesifik cevap verebilir; bu yüzden
+  // metin örtüşmesi daha yüksekse cevabın gövdesini belge bölümü kurar.
+  const belgeEslesme = otomatik_cevap ? dokumanEslesmesiBul(s, kullanici, soru) : [];
   let cevap = null;
-  if (eslesme.length) {
-    const en_iyi = eslesme[0];
+  if (eslesme.length || belgeEslesme.length) {
+    const en_iyi = eslesme[0] || null;
+    const belge = belgeEslesme[0] || null;
+    const belgeOnce = Boolean(belge) && (!en_iyi || belge._metinSkoru >= en_iyi._metinSkoru);
+    const kbGovde = en_iyi ? `${en_iyi.baslik}\n\n${en_iyi.icerik}` : '';
+    const belgeGovde = belge
+      ? `${belge.dokuman.ad} · ${belge.bolum.baslik}\n\n${belge.bolum.metin}`
+      : '';
+    const govde = belgeOnce
+      ? [belgeGovde, kbGovde].filter(Boolean)
+      : [kbGovde, belgeGovde].filter(Boolean);
     cevap = {
       id: yeniId('c'),
       soru_id: soru.id,
       tip: 'otomatik',
-      metin: `${en_iyi.baslik}\n\n${en_iyi.icerik}`,
+      // İki kaynak birlikte döndüğünde ayrı bloklar hâlinde verilir; hangi
+      // bölümün nereden geldiği kaynak listesinde birebir görünür.
+      metin: govde.join('\n\n———\n\n'),
       cevaplayan_id: null,
       referanslar: eslesme.slice(0, 3).map(k => k.id),
+      // Belge kaynakları ayrı alanda: KB kaydı değil, şirket dosyasındaki belge.
+      dokuman_referanslari: belgeEslesme.slice(0, 3).map(b => ({
+        dokuman_id: b.dokuman.id,
+        ad: b.dokuman.ad,
+        dosya_adi: b.dokuman.dosya_adi,
+        tur: b.dokuman.tur,
+        sirket_id: b.dokuman.sirket_id,
+        bolum_no: b.bolum_no,
+        bolum_baslik: b.bolum.baslik
+      })),
       ekler: [],
       verified: false,
       verified_by: null,
       created_at: simdi()
     };
     soru.durum = 'otomatik_cevaplandi';
+    soru.eskalasyon_tarihi = null;
     s.cevaplar.push(cevap);
-  } else {
-    // Dasi doğrulanmış bir kaynak bulamadığında sahte/boş bir cevap kaydı
-    // üretmez. Soru doğrudan ortak Bilgi Uzmanı havuzuna yönlendirilir.
-    soru.durum = 'eskale_edildi';
-    soru.eskalasyon_tarihi = simdi();
   }
+  // else: Dasi doğrulanmış bir kaynak bulamadığında sahte/boş bir cevap kaydı
+  // üretmez. Soru, oluşturulurken atanan 'eskale_edildi' durumunda kalır.
   yaz();
-  log(`Soru oluşturuldu: ${soru.id} — ${eslesme.length ? `${eslesme.length} KB eşleşmesi` : 'eşleşme yok'}`);
+  log(`Soru oluşturuldu: ${soru.id} — ${eslesme.length} KB eşleşmesi, ${belgeEslesme.length} belge bölümü eşleşmesi`);
   return {
     ...maskeliSoru(soru),
     cevaplar: cevap ? [maskeliCevap(cevap, soru.gizlilik_sinifi)] : [],
@@ -392,7 +425,8 @@ function kbEslesmesiBul(s, soru) {
     .filter(w => w.length > 3 && !disi.has(w));
 
   return s.kbKayitlari
-    .filter(k => k.durum === 'yayinda')
+    // V44: onay kademesi kaldığında "yayında" diye bir alt küme kalmadı —
+    // Bilgi Bankası'ndaki her kayıt yayındadır ve kaynak olarak kullanılabilir.
     // 05 §5: PII/maskeleme gerekçeli açık flag varsa kaynak olarak kullanılmaz
     .filter(k => !s.flaglar.some(f =>
       f.hedef_tip === 'kb_kaydi' && f.hedef_id === k.id &&
@@ -501,7 +535,9 @@ export async function postDerinArastirma(soru_id) {
     uyarilar
   };
   s.cevaplar.push(cevap);
-  if (q.durum === 'acik') q.durum = 'otomatik_cevaplandi';
+  // V43: 'acik' ara durumu kaldırıldığı için burada durum yükseltmesi yok.
+  // Havuzda bekleyen soru, derin araştırma cevabı gelse de uzman onayına
+  // kadar 'eskale_edildi' kalır; çözülmüş sayılmaz.
   yaz();
   log(`Derin Araştırma: ${soru_id} — ${kaynaklar.length} kaynak tarandı (mock)`);
   return maskeliCevap(cevap, q.gizlilik_sinifi);
@@ -650,20 +686,23 @@ function kaynakBagi(s, kaynak_mevzuat_id) {
  * GET /api/kb-kayitlari — 13 §2.1 (Bilgi Bankası ekranı)
  *
  * V25: Bilgi Bankası kaynağa dayalı GENEL bilgi tutar. Şirkete özel kayıt
- * buradan HİÇ dönmez — kural yalnızca onay anında (onaylaKBKaydi) değil, okuma
- * anında da uygulanır ki eski/elde kalmış bir kayıt ekranda görünmesin.
+ * buradan HİÇ dönmez — kural yazma anında (postKBKaydi) uygulanır, okuma
+ * anında da tekrar süzülür ki eski/elde kalmış bir kayıt ekranda görünmesin.
  * Sözleşmedeki `sirket_id` filtresi bu yüzden kaldırıldı: şirket bazlı KB
  * listesi diye bir şey artık yok, şirket sayfası köken üzerinden çalışıyor
  * (bkz. getSirketSayfasi).
+ *
+ * V44: `durum` parametresi kaldırıldı. Onay kademesi olmadığı için kayıtlar
+ * "onay bekliyor / yayında / reddedildi" gibi hâllere ayrılmıyor; Bilgi
+ * Bankası'ndaki her kayıt yayındadır.
  */
-export async function getKBKayitlari({ durum, tag_id, arama } = {}) {
+export async function getKBKayitlari({ tag_id, arama } = {}) {
   await gecikme();
   const s = store();
   const q = trLower(arama || '');
   return s.kbKayitlari
     .filter(k =>
       !k.sirket_id && k.gizlilik_sinifi !== 'sirkete_ozel' &&
-      (!durum || k.durum === durum) &&
       (!tag_id || (k.tag_id || []).includes(tag_id)) &&
       (!q || trLower(`${k.baslik} ${k.icerik}`).includes(q))
     )
@@ -671,12 +710,11 @@ export async function getKBKayitlari({ durum, tag_id, arama } = {}) {
       ...maskeliKB(k),
       etiketler: (k.tag_id || []).map(t => s.etiketler.find(e => e.id === t)).filter(Boolean),
       sirket: s.sirketler.find(c => c.id === k.sirket_id) || null,
-      onaylayan: s.kullanicilar.find(u => u.id === k.onaylayan_id) || null,
       // KB kaydının dayandığı kaynak listede de görünür — 05 §3 "kaynağa dayalılık"
       kaynak_mevzuat: kaynakBagi(s, k.kaynak_mevzuat_id),
       flag_sayisi: s.flaglar.filter(f => f.hedef_tip === 'kb_kaydi' && f.hedef_id === k.id && f.durum !== 'kapandi').length
     }))
-    .sort((a, b) => String(b.onay_tarihi || '').localeCompare(String(a.onay_tarihi || '')));
+    .sort((a, b) => String(b.guncelleme_tarihi || b.tarih || '').localeCompare(String(a.guncelleme_tarihi || a.tarih || '')));
 }
 
 /** GET /api/kb-kayitlari/:id — 13 §2.1 */
@@ -689,44 +727,37 @@ export async function getKBKaydi(id) {
     ...maskeliKB(k),
     etiketler: (k.tag_id || []).map(t => s.etiketler.find(e => e.id === t)).filter(Boolean),
     sirket: s.sirketler.find(c => c.id === k.sirket_id) || null,
-    onaylayan: s.kullanicilar.find(u => u.id === k.onaylayan_id) || null,
     kaynak_mevzuat: kaynakBagi(s, k.kaynak_mevzuat_id),
     kaynak_soru: k.kaynak_soru_id ? maskeliSoru(s.sorular.find(q => q.id === k.kaynak_soru_id)) : null,
     surum_gecmisi: k.surum_gecmisi || []   // 05 §6 versiyonlama
   };
 }
 
-/** GET /api/kb-kayitlari?durum=onay_bekliyor — KB onay kuyruğu */
-export async function getOnayKuyrugu() {
-  await gecikme();
-  const s = store();
-  return s.kbKayitlari
-    .filter(k => k.durum === 'onay_bekliyor')
-    .map(k => ({
-      ...maskeliKB(k),
-      etiketler: (k.tag_id || []).map(t => s.etiketler.find(e => e.id === t)).filter(Boolean),
-      sirket: s.sirketler.find(c => c.id === k.sirket_id) || null,
-      kaynak_soru: k.kaynak_soru_id ? maskeliSoru(s.sorular.find(q => q.id === k.kaynak_soru_id)) : null,
-      kaynak_mevzuat: kaynakBagi(s, k.kaynak_mevzuat_id),
-      // Kuyruğa yalnızca mevzuat taraması ve uzman içeriği düşer (AI cevapları düşmez).
-      // Kaynak soru bilgisi bağlam olarak korunur; içeriğin yazarı yine uzmandır.
-      kaynak_turu: k.kaynak_turu || (k.kaynak_mevzuat_id ? 'mevzuat_taramasi' : 'uzman_girdisi'),
-      // Yayına alınabilmesi için karşılanması gereken iki koşul (bkz. onaylaKBKaydi).
-      // Uzman kuyrukta neyin eksik olduğunu onaya basmadan önce görür.
-      eksikler: kbYayinEksikleri(k)
-    }));
-}
-
 /**
  * POST /api/kb-kayitlari — 13 §2.1
- * Çözülen sorunun KB'ye öneri olarak gönderilmesi (PRD §4.2).
+ *
+ * V44: ONAY KADEMESİ KALDIRILDI. Eskiden bu fonksiyon "öneri" üretir, kayıt
+ * Doğrulama Kuyruğu'nda uzman onayını beklerdi (postKBOnerisi → onaylaKBKaydi).
+ * Artık uzman cevabı doğrudan Bilgi Bankası kaydı olur; kayıtların durum,
+ * onaylayan ve onay tarihi alanları yoktur.
+ *
+ * Onayla birlikte kaybolmaması gereken iki kural yazma anına taşındı:
+ *   1. Bilgi Bankası GENEL bilgi tutar — şirkete özel içerik giremez (V25).
+ *      Şirket sorusundan doğan kayıt, önce şirket bilgisinden arındırılır.
+ *   2. Kayıt yalnızca UZMAN cevabından üretilir; AI/Derin Araştırma cevabı
+ *      doğrudan kalıcı bilgiye dönüşmez (03 §3, Vizyon İlke #1).
+ * `kaynak_mevzuat_id` opsiyoneldir: bağlanmışsa 05 §3 "kaynağa dayalılık"
+ * ekranda görünür, bağlanmamış kayıt "kaynak yok" olarak dürüstçe işaretlenir.
+ *
  * 04-KVKK FR-KVKK-4: PII içeren içerik KB'ye maskelenmiş olarak yazılır.
- * Doğrulama Kuyruğu kuralı: bir sorudan öneri ancak UZMAN cevabından üretilebilir.
- * AI / Derin Araştırma cevapları onay kuyruğuna düşmez.
  */
-export async function postKBOnerisi({ soru_id = null, cevap_id = null, baslik, icerik, tag_id = [], sirket_id = null, gizlilik_sinifi = 'genel' } = {}) {
+export async function postKBKaydi({ soru_id = null, cevap_id = null, baslik, icerik,
+  tag_id = [], kaynak_mevzuat_id = null, gizlilik_sinifi = 'genel' } = {}) {
   if (!baslik || !baslik.trim()) throw new Error('KB kaydı başlığı boş olamaz.');
   if (!icerik || !icerik.trim()) throw new Error('KB kaydı içeriği boş olamaz.');
+  if (gizlilik_sinifi === 'sirkete_ozel') {
+    throw new Error('Şirkete özel içerik Bilgi Bankası\'na alınamaz. Kayıt önce şirket bilgisinden arındırılmalı; şirkete özel hâli sorunun kendisinde ve şirket sayfasında kalır.');
+  }
   await gecikme(200);
   const s = store();
 
@@ -735,8 +766,11 @@ export async function postKBOnerisi({ soru_id = null, cevap_id = null, baslik, i
       ? s.cevaplar.find(c => c.id === cevap_id)
       : s.cevaplar.filter(c => c.soru_id === soru_id && c.tip === 'uzman').pop();
     if (!kaynakCevap || kaynakCevap.tip !== 'uzman') {
-      throw new Error('KB önerisi yalnızca uzman cevabından oluşturulabilir; AI cevapları onay kuyruğuna düşmez.');
+      throw new Error('Bilgi Bankası kaydı yalnızca uzman cevabından oluşturulabilir; AI cevapları doğrudan kalıcı bilgiye dönüşmez.');
     }
+  }
+  if (kaynak_mevzuat_id && !s.mevzuatIcerik.some(mi => mi.id === kaynak_mevzuat_id)) {
+    throw new Error(`Mevzuat içeriği bulunamadı: ${kaynak_mevzuat_id}`);
   }
 
   const kayit = {
@@ -746,131 +780,30 @@ export async function postKBOnerisi({ soru_id = null, cevap_id = null, baslik, i
     icerik: maskeleMetin(icerik.trim(), gizlilik_sinifi),
     kaynak_soru_id: soru_id,
     kaynak_cevap_id: cevap_id,
-    kaynak_mevzuat_id: null,
+    kaynak_mevzuat_id,
     kaynak_turu: 'uzman_girdisi',
-    sirket_id,
+    // V25: KB kaydı şirkete bağlanmaz. Şirket izi, kaydın doğduğu SORUDA durur.
+    sirket_id: null,
     tag_id: Array.isArray(tag_id) ? tag_id : [],
-    durum: 'onay_bekliyor',      // PRD §4.8: Öneri → Onay bekliyor
-    verified: false,
-    onaylayan_id: null,
-    onay_tarihi: null,
+    verified: true,
     gizlilik_sinifi,
+    tarih: simdi().slice(0, 10),
     olusturma_tarihi: simdi()
   };
   s.kbKayitlari.push(kayit);
   if (soru_id) {
     const q = s.sorular.find(x => x.id === soru_id);
-    if (q) q.kb_onerisi_id = kayit.id;
+    if (q) q.kb_kayit_id = kayit.id;
   }
-  yaz();
-  log(`KB önerisi oluşturuldu: ${kayit.id} (onay bekliyor)`);
-  return kayit;
-}
-
-/**
- * Bilgi Bankası'nın iki bozulmaz kuralı (05 §3, PRD §4.6):
- *   1. Yayındaki her kayıt bir mevzuat kaynağına dayanır.
- *   2. Bilgi Bankası genel bilgi tutar — şirkete özel içerik buraya girmez.
- * Bu fonksiyon "neden yayına alınamaz" listesini döndürür; boş dizi = hazır.
- */
-function kbYayinEksikleri(k) {
-  const eksik = [];
-  if (!k.kaynak_mevzuat_id) eksik.push('kaynak');
-  if (k.sirket_id || k.gizlilik_sinifi === 'sirkete_ozel') eksik.push('sirkete_ozel');
-  return eksik;
-}
-
-/**
- * 13 §2.2 — EK FONKSİYON (V25)
- * PRD §4.6 adım 3: "Bilgi Uzmanı bilgiyi inceler, GÜNCELLER". Onay öncesi
- * hazırlama adımı: içeriği düzelt, şirket bilgisinden arındır, kaynağa bağla.
- * Backend'de karşılığı: PATCH /api/kb-kayitlari/:id
- */
-export async function hazirlaKBKaydi(id, { baslik, icerik, kaynak_mevzuat_id, genellestir = false } = {}) {
-  await gecikme(160);
-  const s = store();
-  const k = s.kbKayitlari.find(x => x.id === id);
-  if (!k) throw new Error(`KB kaydı bulunamadı: ${id}`);
-  const kullanici = await getMevcutKullanici();
-  if (kullanici.rol !== 'bilgi_uzmani') {
-    throw new Error('KB kaydı hazırlama yalnızca Bilgi Uzmanı Havuzu tarafından yapılabilir (RACI).');
-  }
+  // Taramadan gelen mevzuat içeriği, kalıcı bilgiye dönüştüğü anda taslak
+  // olmaktan çıkar (eskiden bu geçiş onay anında yapılıyordu).
   if (kaynak_mevzuat_id) {
-    if (!s.mevzuatIcerik.some(mi => mi.id === kaynak_mevzuat_id)) {
-      throw new Error(`Mevzuat içeriği bulunamadı: ${kaynak_mevzuat_id}`);
-    }
-    k.kaynak_mevzuat_id = kaynak_mevzuat_id;
-  }
-  if (genellestir) {
-    // Şirket bağı koparılır; kayıt artık genel mevzuat bilgisi. Şirkete özel
-    // hâli sorunun kendisinde ve şirket sayfasının akışında duruyor.
-    k.sirket_id = null;
-    k.gizlilik_sinifi = 'genel';
-  }
-  if (baslik && baslik.trim()) k.baslik = maskeleMetin(baslik.trim(), k.gizlilik_sinifi);
-  if (icerik && icerik.trim()) k.icerik = maskeleMetin(icerik.trim(), k.gizlilik_sinifi);
-  k.guncelleme_tarihi = simdi();
-  yaz();
-  log(`KB kaydı yayına hazırlandı: ${id} ← ${kullanici.ad}`);
-  return k;
-}
-
-/** POST /api/kb-kayitlari/:id/onayla — Onay kademesi */
-export async function onaylaKBKaydi(id, { kriterler = [] } = {}) {
-  await gecikme(180);
-  const s = store();
-  const k = s.kbKayitlari.find(x => x.id === id);
-  if (!k) throw new Error(`KB kaydı bulunamadı: ${id}`);
-  const kullanici = await getMevcutKullanici();
-  if (kullanici.rol !== 'bilgi_uzmani') {
-    throw new Error('KB onayı yalnızca Bilgi Uzmanı Havuzu tarafından verilebilir (RACI).');
-  }
-  // Arayüzdeki beş yönetişim kriteri yalnızca görsel bir hatırlatma değildir;
-  // tamamı uzman tarafından onaylanmadan kayıt yayın durumuna geçirilemez.
-  if (!Array.isArray(kriterler) || kriterler.length !== 5 || !kriterler.every(Boolean)) {
-    throw new Error('Kayıt yayınlanmadan önce tüm onay kriterleri tamamlanmalıdır.');
-  }
-  // Bilgi Bankası = kaynağa dayalı genel bilgi. İki kural onay anında uygulanır.
-  const eksikler = kbYayinEksikleri(k);
-  if (eksikler.includes('sirkete_ozel')) {
-    throw new Error('Şirkete özel içerik Bilgi Bankası\'na alınamaz. Kayıt önce şirket bilgisinden arındırılmalı; şirkete özel hâli sorunun kendisinde ve şirket sayfasında kalır.');
-  }
-  if (eksikler.includes('kaynak')) {
-    throw new Error('Kaynağa bağlanmamış kayıt yayına alınamaz. Bilgi Bankası\'ndaki her kayıt bir mevzuat kaynağına dayanır (05 §3).');
-  }
-  k.durum = 'yayinda';
-  k.verified = true;
-  k.onaylayan_id = kullanici.id;
-  k.onay_tarihi = simdi().slice(0, 10);
-  // Taramadan gelen içerik ancak uzman onayıyla "onaylandi" olur — taslak kalan
-  // içerik Bilgi Bankası'na girmez (bülten hariç, bkz. PRD §4.7).
-  if (k.kaynak_mevzuat_id) {
-    const mi = s.mevzuatIcerik.find(x => x.id === k.kaynak_mevzuat_id);
+    const mi = s.mevzuatIcerik.find(x => x.id === kaynak_mevzuat_id);
     if (mi) mi.durum = 'onaylandi';
   }
   yaz();
-  log(`KB kaydı yayına alındı: ${id} ← ${kullanici.ad}`);
-  return k;
-}
-
-/** POST /api/kb-kayitlari/:id/reddet */
-export async function reddetKBKaydi(id, { gerekce = '' } = {}) {
-  await gecikme(180);
-  const s = store();
-  const k = s.kbKayitlari.find(x => x.id === id);
-  if (!k) throw new Error(`KB kaydı bulunamadı: ${id}`);
-  const kullanici = await getMevcutKullanici();
-  if (kullanici.rol !== 'bilgi_uzmani') {
-    throw new Error('KB reddi yalnızca Bilgi Uzmanı Havuzu tarafından verilebilir (RACI).');
-  }
-  k.durum = 'reddedildi';       // 05 §3: reddedilen içerik KB'ye girmez
-  k.verified = false;
-  k.onaylayan_id = kullanici.id;
-  k.onay_tarihi = simdi().slice(0, 10);
-  k.red_gerekcesi = gerekce;    // 05 §3: gerekirse gerekçe kaydedilir
-  yaz();
-  log(`KB kaydı reddedildi: ${id} — ${gerekce || 'gerekçe yok'}`);
-  return k;
+  log(`Bilgi Bankası kaydı eklendi: ${kayit.id}`);
+  return kayit;
 }
 
 /**
@@ -1074,6 +1007,7 @@ export async function getSirketler({ durum } = {}) {
       const erisim = sirketErisimVar(s, kullanici, c.id);
       const sorular = s.sorular.filter(q => q.sirket_id === c.id && soruGorunur(s, kullanici, q));
       const notlar = erisim ? s.knowHowNotlari.filter(n => n.sirket_id === c.id) : [];
+      const belgeler = erisim ? s.sirketDokumanlari.filter(d => d.sirket_id === c.id) : [];
       const mtIdleri = sirketMtIdleri(c);
       // V27: Şirketler ekranı tablo görünümüne geçti; satır başına hacim ve
       // son hareket bilgisi gerekiyor. Türetilen alanlar, mevcut koleksiyonlardan
@@ -1081,7 +1015,8 @@ export async function getSirketler({ durum } = {}) {
       const soruIdleri = new Set(sorular.map(q => q.id));
       const tarihler = [
         ...sorular.map(q => q.created_at),
-        ...notlar.map(n => n.tarih)
+        ...notlar.map(n => n.tarih),
+        ...belgeler.map(d => d.tarih)
       ].filter(Boolean).sort((a, b) => zaman(b) - zaman(a));
       return {
         ...c,
@@ -1093,8 +1028,9 @@ export async function getSirketler({ durum } = {}) {
         soru_sayisi: sorular.length,
         cozulen_sayisi: sorular.filter(q => q.durum === 'cozuldu' || q.durum === 'otomatik_cevaplandi').length,
         know_how_sayisi: notlar.length,
+        dokuman_sayisi: belgeler.length,
         // V25 kuralı: KB kaydı şirkete bağlanmaz, şirketin sorusundan doğar
-        kb_sayisi: s.kbKayitlari.filter(k => k.durum === 'yayinda' && !k.sirket_id
+        kb_sayisi: s.kbKayitlari.filter(k => !k.sirket_id
           && soruIdleri.has(k.kaynak_soru_id)).length,
         son_hareket: tarihler[0] || null
       };
@@ -1143,17 +1079,17 @@ export async function getSirketSayfasi(sirket_id) {
       yazan: s.kullanicilar.find(u => u.id === n.yazan_id) || null
     });
   }
-  // V25: Bilgi Bankası şirkete özel kayıt tutmaz (bkz. onaylaKBKaydi). Şirket
+  // V25: Bilgi Bankası şirkete özel kayıt tutmaz (bkz. postKBKaydi). Şirket
   // sayfasında görünen KB kayıtları, bu şirketin bir SORUSUNDAN doğup
-  // genelleştirilerek yayına alınmış kayıtlardır — izlenebilirlik için.
+  // genelleştirilerek Bilgi Bankası'na alınmış kayıtlardır — izlenebilirlik için.
   const sirketSorulari = new Set(gorunurSorular.map(x => x.id));
   const sirketKB = s.kbKayitlari.filter(k =>
-    k.durum === 'yayinda' && !k.sirket_id && sirketSorulari.has(k.kaynak_soru_id));
+    !k.sirket_id && sirketSorulari.has(k.kaynak_soru_id));
   for (const k of sirketKB) {
     akis.push({
       tip: 'kb_kaydi',
       id: k.id,
-      tarih: k.onay_tarihi,
+      tarih: k.tarih,
       kayit: maskeliKB(k),
       kaynak_mevzuat: kaynakBagi(s, k.kaynak_mevzuat_id),
       etiketler: (k.tag_id || []).map(t => s.etiketler.find(e => e.id === t)).filter(Boolean)
@@ -1186,7 +1122,10 @@ export async function getSirketSayfasi(sirket_id) {
       soru: gorunurSorular.length,
       cozuldu: gorunurSorular.filter(x => x.durum === 'cozuldu').length,
       know_how: erisim ? s.knowHowNotlari.filter(x => x.sirket_id === sirket_id).length : 0,
-      kb: sirketKB.length
+      kb: sirketKB.length,
+      // V42: belgeler de tanımı gereği şirkete özeldir — erişim yoksa sayaçta
+      // da görünmez (aksi hâlde hacim sızar, bkz. Ç8 gerekçesi).
+      dokuman: erisim ? s.sirketDokumanlari.filter(x => x.sirket_id === sirket_id).length : 0
     }
   };
 }
@@ -1238,6 +1177,234 @@ export async function getKnowHowNotlari({ sirket_id, durum } = {}) {
       yazan: s.kullanicilar.find(u => u.id === n.yazan_id) || null
     }))
     .sort((a, b) => String(b.tarih || '').localeCompare(String(a.tarih || '')));
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// ŞİRKET DOKÜMANLARI (V42)
+//
+// 13 §2.2 — İKİNCİ TUR EK FONKSİYONLAR. Sözleşmede belge yönetimi yoktu;
+// şirket dosyasına yüklenen belgelerin listelenmesi, önizlenmesi, indirilmesi
+// ve Dasi tarafından kaynak olarak kullanılması için eklendi.
+// Backend'deki karşılıkları:
+//   GET    /api/sirketler/:id/dokumanlar
+//   GET    /api/dokumanlar/:id
+//   POST   /api/sirketler/:id/dokumanlar        (multipart/form-data)
+//   DELETE /api/dokumanlar/:id
+//
+// Erişim: belge tanımı gereği şirkete özeldir — know-how notlarıyla aynı kapıdan
+// (sirketErisimVar) geçer. Dasi de bu fonksiyonları kullandığı için aynı kuralı
+// miras alır: göremediğin belgeden cevap üretilmez.
+//
+// PROTOTİP SINIRI: gerçek dosya baytları bir dosya deposunda tutulur. Burada
+// yalnızca OTURUM İÇİNDE yüklenen dosyaların veri URL'i bellekte saklanır
+// (dosyaDepo) — sekme kapanınca kaybolur, sessionStorage'a yazılmaz (kota).
+// Seed belgelerinde bayt yoktur; önizleme ve indirme `bolumler` metninden
+// üretilir. Gerçek ortamda tek değişecek şey: veri URL'i yerine imzalı dosya
+// URL'i dönmek.
+// ═══════════════════════════════════════════════════════════════════════════
+
+const dosyaDepo = new Map();   // dokuman_id → data URL (yalnızca bu oturum)
+
+/** Belgeyi ekranların beklediği şekle getirir (yükleyen + etiketler + sayfa). */
+function dokumanGorunumu(s, d) {
+  return {
+    ...d,
+    sayfa: (d.bolumler || []).length,
+    veri_url: dosyaDepo.get(d.id) || null,
+    yukleyen: s.kullanicilar.find(u => u.id === d.yukleyen_id) || null,
+    sirket: s.sirketler.find(c => c.id === d.sirket_id) || null,
+    etiketler: (d.tag_id || []).map(t => s.etiketler.find(e => e.id === t)).filter(Boolean)
+  };
+}
+
+/** GET /api/sirketler/:id/dokumanlar — Şirket dosyasındaki belgeler (yeni → eski) */
+export async function getSirketDokumanlari({ sirket_id, arama } = {}) {
+  await gecikme(120);
+  const s = store();
+  const kullanici = await getMevcutKullanici();
+  const q = trLower(arama || '');
+  return s.sirketDokumanlari
+    .filter(d => (!sirket_id || d.sirket_id === sirket_id)
+      && sirketErisimVar(s, kullanici, d.sirket_id))
+    .filter(d => !q || trLower(`${d.ad} ${d.dosya_adi} ${d.ozet || ''}`).includes(q))
+    .map(d => dokumanGorunumu(s, d))
+    .sort((a, b) => zaman(b.tarih) - zaman(a.tarih));
+}
+
+/** GET /api/dokumanlar/:id — Tek belge + önizleme bölümleri */
+export async function getDokuman(id) {
+  await gecikme(90);
+  const s = store();
+  const kullanici = await getMevcutKullanici();
+  const d = s.sirketDokumanlari.find(x => x.id === id);
+  if (!d) return null;
+  // Kapı listede değil kayıtta: doğrudan bağlantıyla da açılamaz.
+  if (!sirketErisimVar(s, kullanici, d.sirket_id)) {
+    throw new Error('Bu belge, ilgili şirkete atanmış Müşteri Temsilcisi/OGY ve Bilgi Uzmanı ekibiyle sınırlıdır.');
+  }
+  return dokumanGorunumu(s, d);
+}
+
+/**
+ * POST /api/sirketler/:id/dokumanlar — Belge yükle
+ *
+ * @param {string} sirket_id
+ * @param {object} p
+ * @param {string} p.ad          Görünen belge adı
+ * @param {string} p.dosya_adi   Özgün dosya adı (uzantı türü belirler)
+ * @param {number} p.boyut       Bayt
+ * @param {string} [p.ozet]      Kısa açıklama
+ * @param {string} [p.metin]     Belgeden çıkarılan/elle girilen metin — Dasi bunu okur
+ * @param {string} [p.veri_url]  Dosyanın data URL'i (oturum içi önizleme/indirme)
+ * @param {string[]} [p.tag_id]
+ */
+export async function postDokuman(sirket_id, {
+  ad, dosya_adi, boyut = 0, ozet = '', metin = '', veri_url = null,
+  tag_id = [], gizlilik_sinifi = 'sirkete_ozel'
+} = {}) {
+  if (!dosya_adi || !dosya_adi.trim()) throw new Error('Dosya adı boş olamaz.');
+  if (boyut > 0 && boyut > DOKUMAN_YUKLEME.enBuyukBoyut) {
+    throw new Error(`Dosya çok büyük (en fazla ${Math.round(DOKUMAN_YUKLEME.enBuyukBoyut / (1024 * 1024))} MB).`);
+  }
+  await gecikme(520);              // yükleme + metin çıkarımı hissi
+  const s = store();
+  if (!s.sirketler.some(c => c.id === sirket_id)) throw new Error(`Şirket bulunamadı: ${sirket_id}`);
+  const kullanici = await getMevcutKullanici();
+  // Ç8: göremediğin bir şirketin dosyasına belge yükleyemezsin.
+  if (!sirketErisimVar(s, kullanici, sirket_id)) {
+    throw new Error('Bu şirkete atanmış Müşteri Temsilcisi/OGY değilsin; belge yükleyemezsin.');
+  }
+
+  const tur = dokumanTuru(dosya_adi);
+  const bolumler = metinBolumlere(metin);
+  const d = {
+    id: yeniId('dok'),
+    sirket_id,
+    ad: (ad || dosya_adi).trim(),
+    dosya_adi: dosya_adi.trim(),
+    tur,
+    boyut,
+    yukleyen_id: kullanici.id,
+    tarih: simdi(),
+    gizlilik_sinifi,
+    tag_id: Array.isArray(tag_id) ? tag_id : [],
+    // 03 §3 dürüstlük kuralının belge tarafı: metni çıkarılamamış belge
+    // "indeksli" görünmez, Dasi de onu kaynak olarak kullanmaz.
+    durum: bolumler.length ? 'hazir' : 'isleniyor',
+    dasi_indeksli: bolumler.length > 0,
+    surum: '1',
+    ozet: ozet.trim(),
+    bolumler
+  };
+  s.sirketDokumanlari.push(d);
+  if (veri_url) dosyaDepo.set(d.id, veri_url);
+  yaz();
+  log(`Belge yüklendi: ${d.id} → ${sirket_id} (${tur}, ${bolumler.length} bölüm indekslendi)`);
+  return dokumanGorunumu(s, d);
+}
+
+/** DELETE /api/dokumanlar/:id — Belgeyi şirket dosyasından kaldır */
+export async function silDokuman(id) {
+  await gecikme(240);
+  const s = store();
+  const kullanici = await getMevcutKullanici();
+  const i = s.sirketDokumanlari.findIndex(x => x.id === id);
+  if (i < 0) throw new Error(`Belge bulunamadı: ${id}`);
+  const d = s.sirketDokumanlari[i];
+  const yetkili = kullanici.rol === 'admin' || kullanici.rol === 'bilgi_uzmani'
+    || d.yukleyen_id === kullanici.id;
+  if (!yetkili) throw new Error('Belgeyi yalnızca yükleyen kişi, Bilgi Uzmanı veya Admin kaldırabilir.');
+  s.sirketDokumanlari.splice(i, 1);
+  dosyaDepo.delete(id);
+  yaz();
+  log(`Belge kaldırıldı: ${id}`);
+  return { ok: true };
+}
+
+/** Uzantıdan tür — tanınmayan uzantı 'txt' sayılmaz, olduğu gibi tutulur. */
+function dokumanTuru(dosyaAdi) {
+  const uzanti = (dosyaAdi.split('.').pop() || '').toLowerCase();
+  if (uzanti === 'doc') return 'docx';
+  if (uzanti === 'xls') return 'xlsx';
+  if (uzanti === 'ppt') return 'pptx';
+  if (uzanti === 'markdown') return 'md';
+  return Object.prototype.hasOwnProperty.call(DOKUMAN_TURLERI, uzanti) ? uzanti : 'txt';
+}
+
+/**
+ * Düz metni önizleme/indeksleme bölümlerine ayırır.
+ * Kural: "1." / "1)" / "Madde 3" gibi numaralı satırlar ya da Markdown başlıkları
+ * bölüm başlangıcı sayılır; hiçbiri yoksa boş satırla ayrılmış paragraf blokları
+ * kullanılır. Gerçek ortamda bu işi belge çıkarım servisi (OCR/parse) yapar.
+ */
+function metinBolumlere(metin) {
+  const temiz = (metin || '').replace(/\r\n/g, '\n').trim();
+  if (!temiz) return [];
+  const satirlar = temiz.split('\n');
+  const baslikKalibi = /^(#{1,6}\s+.+|\d+[.)]\s+.+|madde\s+\d+.*|[A-ZÇĞİÖŞÜ0-9][^a-zçğıöşü]{0,60}:)\s*$/i;
+  const bolumler = [];
+  let aktif = null;
+  for (const satir of satirlar) {
+    const t = satir.trim();
+    if (baslikKalibi.test(t)) {
+      if (aktif) bolumler.push(aktif);
+      aktif = { baslik: t.replace(/^#+\s*/, '').replace(/:$/, ''), metin: '' };
+      continue;
+    }
+    if (!aktif) aktif = { baslik: 'Belge metni', metin: '' };
+    aktif.metin += (aktif.metin ? '\n' : '') + satir;
+  }
+  if (aktif) bolumler.push(aktif);
+  return bolumler
+    .map(b => ({ baslik: b.baslik.slice(0, 120), metin: b.metin.trim() }))
+    .filter(b => b.metin || b.baslik);
+}
+
+/**
+ * Dasi'nin şirket belgelerini okuması — 03 §3'ün belge tarafı.
+ *
+ * Kural KB eşleşmesiyle AYNI: nitelendirme yalnızca gerçek metin örtüşmesine
+ * bakar, etiket/şirket sadece sıralamayı iyileştirir. Belge kapsamı sorunun
+ * bağlandığı ŞİRKETLE sınırlıdır — soruda şirket seçilmemişse belge okunmaz,
+ * çünkü şirkete özel bir belgeden gelen cevabın başka bir şirkete verilmesi
+ * hem yanlış hem de Ç8 ihlali olur.
+ * Gerçek mimaride bu blok belge parçalarının embedding aramasıyla değişir.
+ */
+function dokumanEslesmesiBul(s, kullanici, soru) {
+  if (!soru.sirket_id) return [];
+  if (!sirketErisimVar(s, kullanici, soru.sirket_id)) return [];
+  const metin = trLower(soru.metin);
+  const disi = new Set(seed.mockEslesmeDisiSozcukler.map(trLower));
+  const kelimeler = metin
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter(w => w.length > 3 && !disi.has(w));
+
+  const bulgular = [];
+  for (const d of s.sirketDokumanlari) {
+    if (d.sirket_id !== soru.sirket_id) continue;
+    // İndekslenmemiş belge (metni çıkarılamamış/işleniyor) kaynak olmaz.
+    if (!d.dasi_indeksli || d.durum !== 'hazir') continue;
+    for (const [i, b] of (d.bolumler || []).entries()) {
+      const havuz = trLower(`${b.baslik} ${b.metin}`);
+      let skor = 0;
+      for (const w of kelimeler) if (havuz.includes(w)) skor += 1;
+      for (const t of (d.tag_id || [])) {
+        for (const kk of (seed.mockTagSozlugu[t] || [])) {
+          if (metin.includes(trLower(kk))) skor += 2;
+        }
+      }
+      if (skor < 2) continue;
+      bulgular.push({
+        dokuman: d,
+        bolum: b,
+        bolum_no: i + 1,
+        _metinSkoru: skor,
+        // Şirket eşleşmesi zaten şart; ortak etiket yalnızca sıralamaya etki eder.
+        _skor: skor + (d.tag_id || []).filter(t => (soru.tag_id || []).includes(t)).length * 3
+      });
+    }
+  }
+  return bulgular.sort((a, b) => b._skor - a._skor);
 }
 
 /** POST /api/sirketler/birlestir — 13 §2.1 (yalnızca Admin arayüzünde görünür) */
@@ -1488,7 +1655,6 @@ export async function getMetrikler() {
       ortalama_cevaplama_saati: sureler.length
         ? Math.round((sureler.reduce((a, b) => a + b, 0) / sureler.length) * 10) / 10
         : null,
-      onayladigi_kb: s.kbKayitlari.filter(k => k.onaylayan_id === u.id && k.durum === 'yayinda').length,
       dogruladigi_cevap: s.cevaplar.filter(c => c.verified_by === u.id).length
     };
   });
@@ -1503,16 +1669,20 @@ export async function getMetrikler() {
     genel: {
       soru_hacmi: toplam,
       cozuldu, eskale,
-      acik: sorular.filter(q => q.durum === 'acik').length,
+      // V43: 'acik' sayacı kaldırıldı — soru artık ya çözülmüş sayılır
+      // (Dasi veya uzman cevabıyla) ya da havuzda bekler. cozuldu + eskale
+      // = soru_hacmi olduğu için ayrı bir üçüncü sayaç kalmadı.
       cozum_orani: oran(cozuldu, toplam),
       eskalasyon_orani: oran(eskale, toplam),
       otomatik_cozum_orani: oran(insansizCozuldu, toplam)   // Kuzey Yıldızı
     },
+    // V44: onay kademesi kalktığı için "onay bekliyor / reddedildi" sayaçları da
+    // kalktı. Bilgi Bankası'ndaki her kayıt yayında; anlamlı ikinci sayaç,
+    // kaynağa bağlı kayıt oranı.
     kb: {
-      yayinda: s.kbKayitlari.filter(k => k.durum === 'yayinda').length,
-      onay_bekliyor: s.kbKayitlari.filter(k => k.durum === 'onay_bekliyor').length,
-      reddedildi: s.kbKayitlari.filter(k => k.durum === 'reddedildi').length,
-      verified: s.kbKayitlari.filter(k => k.verified).length
+      kayit: s.kbKayitlari.length,
+      kaynakli: s.kbKayitlari.filter(k => k.kaynak_mevzuat_id).length,
+      surumlenen: s.kbKayitlari.filter(k => (k.surum_gecmisi || []).length).length
     },
     flag: {
       acik: s.flaglar.filter(f => f.durum === 'acik').length,
@@ -1558,8 +1728,8 @@ export async function getMevzuatKaynaklar() {
 
 /**
  * 13 §2.2 — EK FONKSİYON (V25)
- * Doğrulama Kuyruğu'nda uzman, KB kaydını bir mevzuat İÇERİĞİNE bağlamak
- * zorunda (bkz. onaylaKBKaydi). Seçim listesi için içerik kataloğu gerekli.
+ * KB kaydı bir mevzuat İÇERİĞİNE bağlanabilir (bkz. postKBKaydi).
+ * Seçim listesi için içerik kataloğu gerekli.
  * Backend'de karşılığı: GET /api/mevzuat-icerik?durum=
  */
 export async function getMevzuatIcerikleri({ durum } = {}) {
@@ -1578,13 +1748,13 @@ export async function getMevzuatIcerikleri({ durum } = {}) {
 // ═══════════════════════════════════════════════════════════════════════════
 
 export async function getSayaclar() {
-  const [havuz, onay, flaglar, bulten] = await Promise.all([
-    getHavuz(), getOnayKuyrugu(), getFlagListesi({ durum: 'acik' }), getBulten()
+  // V44: 'dogrulama' sayacı kaldırıldı — onay kuyruğu diye bir ekran yok.
+  const [havuz, flaglar, bulten] = await Promise.all([
+    getHavuz(), getFlagListesi({ durum: 'acik' }), getBulten()
   ]);
   const bugun = bulten.length ? bulten[0].tarih : null;
   return {
     havuz: havuz.length,
-    dogrulama: onay.length,
     raporlanan: flaglar.length,
     bulten: bugun ? bulten.filter(b => b.tarih === bugun).length : 0
   };
