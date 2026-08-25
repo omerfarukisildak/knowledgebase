@@ -19,12 +19,12 @@
 
 import { iskeletKur, sayaclariYenile, pwaKur, saltOkurMu, mevcutKullanici } from '../app-shell.js';
 import {
-  getHavuz, cevaplaSoru, postKBOnerisi, getEtiketler, getKullanicilar
+  getHavuz, cevaplaSoru, postKBKaydi, getEtiketler, getKullanicilar
 } from '../api-client.js';
 import { ikon } from '../ikonlar.js';
 import {
   $, $$, html, kacir, gizlilikRozet, maskeliNot, tarihSaat, guvenli,
-  butonlaCalis, toast, onayla, yukleniyor, modal
+  butonlaCalis, toast, yukleniyor, modal, bilgiKutu
 } from '../ui.js';
 import { koseDasiEkle } from '../dasi.js';
 
@@ -468,6 +468,57 @@ function komsuOdak(yon) {
   hedef?.scrollIntoView({ block: 'nearest' });
 }
 
+/* ── Cevaptan kalıcı bilgi kaydı (V44) ───────────────────────────────────── */
+
+/**
+ * Uzman cevabını Bilgi Bankası kaydına dönüştürme formu.
+ * Onay kademesi kalktığı için "genelleştirme" adımı buraya taşındı: şirkete
+ * özel bir sorudan gelen kayıt, şirket adı ve kişiye özel detaylardan
+ * arındırılmadan Bilgi Bankası'na alınmaz (V25 / api-client.js postKBKaydi).
+ */
+async function kbKaydiAc(q, cevapMetni) {
+  const sirketeOzel = Boolean(q.sirket_id) || q.gizlilik_sinifi === 'sirkete_ozel';
+  const m = modal({
+    baslik: 'Bilgi Bankası kaydı oluştur',
+    genislik: '680px',
+    govde: `
+      ${bilgiKutu(sirketeOzel
+        ? 'Bu soru bir şirkete bağlı. Bilgi Bankası genel bilgi tutar: şirket adını ve kişiye özel detayları çıkar, kayıt genel mevzuat bilgisi olarak girsin. Şirkete özel hâli sorunun kendisinde ve şirket sayfasında kalır.'
+        : 'Kayıt onay kuyruğuna düşmez, doğrudan Bilgi Bankası\'na girer. Başlık ve içeriği kalıcı hâliyle gözden geçir.')}
+      <div class="ds-alan">
+        <label class="ds-etiket-yazi" for="kb-baslik">Başlık</label>
+        <input class="ds-girdi" id="kb-baslik" value="${kacir(q.metin)}">
+      </div>
+      <div class="ds-alan">
+        <label class="ds-etiket-yazi" for="kb-icerik">İçerik</label>
+        <textarea class="ds-girdi" id="kb-icerik" rows="8">${kacir(cevapMetni)}</textarea>
+      </div>
+      <div class="ds-hata-kutu ds-gizle" data-uyari></div>`,
+    altBtnlar: `<button class="ds-btn" data-kapat>Şimdi değil</button>
+      <button class="ds-btn birincil" data-kb-ekle>${ikon('book')}Bilgi Bankası'na ekle</button>`
+  });
+
+  m.el.addEventListener('click', async e => {
+    const btn = e.target.closest('[data-kb-ekle]');
+    if (!btn) return;
+    const baslik = m.el.querySelector('#kb-baslik').value.trim();
+    const icerik = m.el.querySelector('#kb-icerik').value.trim();
+    if (!baslik || !icerik) {
+      const u = m.el.querySelector('[data-uyari]');
+      u.textContent = 'Başlık ve içerik boş bırakılamaz.';
+      u.classList.remove('ds-gizle');
+      return;
+    }
+    const kb = await butonlaCalis(btn, () => guvenli(() => postKBKaydi({
+      soru_id: q.id, baslik, icerik, tag_id: q.tag_id || []
+    }), { mesaj: 'Bilgi Bankası kaydı oluşturulamadı.' }));
+    if (!kb) return;
+    m.kapat();
+    toast('Kayıt Bilgi Bankası\'na eklendi.', 'olumlu');
+    sayaclariYenile();
+  });
+}
+
 /* ── Cevaplama ───────────────────────────────────────────────────────────── */
 
 async function gonder(btn, q, m) {
@@ -488,20 +539,12 @@ async function gonder(btn, q, m) {
     toast('Soru cevaplandı ve doğrulanmış olarak işaretlendi.', 'olumlu');
     sayaclariYenile();
 
-    // PRD §4.2 — cevabı kalıcı KB kaydı olarak önerme
-    const oner = await onayla({
-      baslik: 'Bilgi Bankası\'na eklensin mi?',
-      mesaj: 'Bu cevabı kalıcı bir KB kaydı olarak önerebilirsin. Öneri, onay kuyruğuna düşer.',
-      onayMetni: 'Öneri olarak gönder'
-    });
-    if (oner) {
-      const kb = await guvenli(() => postKBOnerisi({
-        soru_id: q.id, baslik: q.metin, icerik: metin,
-        tag_id: q.tag_id || [], sirket_id: q.sirket_id || null,
-        gizlilik_sinifi: q.gizlilik_sinifi || 'genel'
-      }), { mesaj: 'KB önerisi gönderilemedi.' });
-      if (kb) { toast('Öneri doğrulama kuyruğuna gönderildi.', 'olumlu'); sayaclariYenile(); }
-    }
+    // PRD §4.2 — cevabı kalıcı bilgiye dönüştürme.
+    // V44: onay kademesi yok; kayıt doğrudan Bilgi Bankası'na girer. Bu yüzden
+    // onayla() yerine düzenlenebilir bir form açılıyor: uzman, kalıcı kayda
+    // girecek başlık/içeriği son hâliyle görüp şirket izini burada temizler
+    // (V25: Bilgi Bankası genel bilgi tutar).
+    await kbKaydiAc(q, metin);
     await yenile();
   });
 }

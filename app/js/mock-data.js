@@ -102,8 +102,8 @@ export const mockMevzuatIcerik = [
   { id: "mk8", kaynak_id: "mkay2", baslik: "Yıllık ücretli izin — asgari süreler ve kayıt", icerik: "İzin, kıdeme göre belirlenen asgari sürelerin altında kullandırılamaz; izin kaydı tutulması zorunludur.", url: "https://www.mevzuat.gov.tr/mevzuat?MevzuatNo=4857", gorsel_url: "assets/bulten/yillik-izin.jpg", erisim_tarihi: "2025-07-07", yayim_degisiklik_tarihi: "2025-07-07", versiyon: "1", durum: "onaylandi" },
   { id: "mk9", kaynak_id: "mkay1", baslik: "2026 yılı asgari ücret tespit kararı", icerik: "Asgari Ücret Tespit Komisyonu kararı Resmî Gazete'de yayımlandı; brüt ve net tutarlar ile işveren maliyeti güncellendi.", url: "https://www.resmigazete.gov.tr", gorsel_url: "assets/bulten/asgari-ucret.jpg", erisim_tarihi: "2026-08-20", yayim_degisiklik_tarihi: "2026-08-20", versiyon: "1", durum: "taslak" },
   { id: "mk10", kaynak_id: "mkay7", baslik: "Çalışan verilerinin işlenmesinde aydınlatma yükümlülüğü", icerik: "İşveren, çalışan kişisel verilerinin işlenme amacını ve saklama süresini aydınlatma metninde açıkça belirtmelidir.", url: "https://www.kvkk.gov.tr", gorsel_url: "assets/bulten/kvkk-genel.jpg", erisim_tarihi: "2026-08-21", yayim_degisiklik_tarihi: "2026-08-21", versiyon: "1", durum: "taslak" },
-  // GENİŞLETME (V25): Bilgi Bankası'na yalnızca kaynağa dayalı kayıt girer
-  // (api-client.js onaylaKBKaydi). Kaynağı olmayan üç KB kaydının dayanağı.
+  // GENİŞLETME (V25): Bilgi Bankası kayıtları kaynağa dayanır. Kaynağı olmayan
+  // üç KB kaydının dayanağı olarak eklendi.
   { id: "mk11", kaynak_id: "mkay3", baslik: "Analık hâli ve eksik gün gerekçe kodları", icerik: "Analık hâli nedeniyle çalışılmayan günler, aylık prim/hizmet belgesinde ilgili istirahat/analık eksik gün koduyla bildirilir; kodun rapor tarihleriyle örtüşmesi esastır.", url: "https://www.sgk.gov.tr", gorsel_url: "assets/bulten/sgk-tavan.jpg", erisim_tarihi: "2026-08-19", yayim_degisiklik_tarihi: "2026-08-19", versiyon: "1", durum: "taslak" },
   { id: "mk12", kaynak_id: "mkay2", baslik: "1475 sayılı Kanun m.14 — kıdem tazminatı ve giydirilmiş ücret", icerik: "Kıdem tazminatı, çıplak ücrete süreklilik arz eden yan hakların eklenmesiyle bulunan giydirilmiş brüt ücret üzerinden hesaplanır; tutar dönemin kıdem tazminatı tavanıyla sınırlıdır.", url: "https://www.mevzuat.gov.tr/mevzuat?MevzuatNo=1475", gorsel_url: "assets/bulten/asgari-ucret.jpg", erisim_tarihi: "2026-06-14", yayim_degisiklik_tarihi: "2026-06-14", versiyon: "1", durum: "onaylandi" },
   { id: "mk13", kaynak_id: "mkay2", baslik: "İş Kanunu m.17 — ihbar öneli süreleri", icerik: "Bildirim süreleri kıdeme göre iki, dört, altı ve sekiz hafta olarak belirlenmiştir; bu süreler asgari olup sözleşmeyle artırılabilir, azaltılamaz.", url: "https://www.mevzuat.gov.tr/mevzuat?MevzuatNo=4857", gorsel_url: "assets/bulten/yillik-izin.jpg", erisim_tarihi: "2026-05-19", yayim_degisiklik_tarihi: "2026-05-19", versiyon: "1", durum: "onaylandi" },
@@ -135,9 +135,9 @@ export const mockMevzuatIcerik = [
 // KURAL (V25): Bilgi Bankası = kaynağa dayalı GENEL mevzuat bilgisi.
 //   · Yayındaki her kayıt bir mevzuat içeriğine (`kaynak_mevzuat_id`) bağlıdır.
 //   · Şirkete özel bilgi KB'ye girmez — yeri Sorular / şirket sayfası / know-how.
-//   · Şirket sorusundan doğan kayıt, şirket bilgisinden arındırılıp kaynağa
-//     bağlandıktan sonra uzman onayıyla KB'ye alınır.
-// Kural api-client.js `onaylaKBKaydi` içinde uygulanır.
+//   · Şirket sorusundan doğan kayıt, şirket bilgisinden arındırıldıktan sonra
+//     KB'ye alınır (V44: onay kademesi kaldırıldı, kural yazma anında uygulanır).
+// Kural api-client.js `postKBKaydi` içinde uygulanır.
 export const mockKBKayitlari = [
   {
     id: "kb1",
@@ -147,10 +147,8 @@ export const mockKBKayitlari = [
     kaynak_mevzuat_id: "mk1",
     sirket_id: null,
     tag_id: ["t1"],
-    durum: "yayinda",
     verified: true,
-    onaylayan_id: "u3",
-    onay_tarihi: "2025-11-12",
+    tarih: "2025-11-12",
     gizlilik_sinifi: "genel"
   },
   {
@@ -161,10 +159,8 @@ export const mockKBKayitlari = [
     kaynak_mevzuat_id: "mk2",
     sirket_id: null,
     tag_id: ["t2"],
-    durum: "yayinda",
     verified: true,
-    onaylayan_id: "u4",
-    onay_tarihi: "2025-10-28",
+    tarih: "2025-10-28",
     gizlilik_sinifi: "genel"
   },
   {
@@ -175,10 +171,8 @@ export const mockKBKayitlari = [
     kaynak_mevzuat_id: "mk3",
     sirket_id: null,
     tag_id: ["t3"],
-    durum: "yayinda",
     verified: true,
-    onaylayan_id: "u3",
-    onay_tarihi: "2026-07-28",
+    tarih: "2026-07-28",
     gizlilik_sinifi: "genel"
   },
   {
@@ -189,10 +183,8 @@ export const mockKBKayitlari = [
     kaynak_mevzuat_id: "mk4",
     sirket_id: null,
     tag_id: ["t4"],
-    durum: "yayinda",
     verified: true,
-    onaylayan_id: "u4",
-    onay_tarihi: "2026-07-28",
+    tarih: "2026-07-28",
     gizlilik_sinifi: "genel"
   },
   {
@@ -203,10 +195,8 @@ export const mockKBKayitlari = [
     kaynak_mevzuat_id: "mk5",
     sirket_id: null,
     tag_id: ["t5"],
-    durum: "yayinda",
     verified: true,
-    onaylayan_id: "u3",
-    onay_tarihi: "2026-07-28",
+    tarih: "2026-07-28",
     gizlilik_sinifi: "genel"
   },
   {
@@ -217,10 +207,8 @@ export const mockKBKayitlari = [
     kaynak_mevzuat_id: "mk6",
     sirket_id: null,
     tag_id: ["t6"],
-    durum: "yayinda",
     verified: true,
-    onaylayan_id: "u4",
-    onay_tarihi: "2025-10-09",
+    tarih: "2025-10-09",
     gizlilik_sinifi: "genel"
   },
   {
@@ -231,10 +219,8 @@ export const mockKBKayitlari = [
     kaynak_mevzuat_id: "mk7",
     sirket_id: null,
     tag_id: ["t7"],
-    durum: "yayinda",
     verified: true,
-    onaylayan_id: "u3",
-    onay_tarihi: "2025-09-24",
+    tarih: "2025-09-24",
     gizlilik_sinifi: "genel"
   },
   {
@@ -245,10 +231,8 @@ export const mockKBKayitlari = [
     kaynak_mevzuat_id: "mk8",
     sirket_id: null,
     tag_id: ["t8"],
-    durum: "yayinda",
     verified: true,
-    onaylayan_id: "u4",
-    onay_tarihi: "2025-07-08",
+    tarih: "2025-07-08",
     gizlilik_sinifi: "genel"
   },
   // GENİŞLETME (V9): Bilgi Bankası ekranının (FR-21) dolu görünmesi için
@@ -260,10 +244,8 @@ export const mockKBKayitlari = [
     kaynak_mevzuat_id: "mk12",
     sirket_id: null,
     tag_id: ["t10"],
-    durum: "yayinda",
     verified: true,
-    onaylayan_id: "u3",
-    onay_tarihi: "2026-06-15",
+    tarih: "2026-06-15",
     gizlilik_sinifi: "genel"
   },
   {
@@ -274,16 +256,15 @@ export const mockKBKayitlari = [
     kaynak_mevzuat_id: "mk13",
     sirket_id: null,
     tag_id: ["t11"],
-    durum: "yayinda",
     verified: true,
-    onaylayan_id: "u4",
-    onay_tarihi: "2026-05-20",
+    tarih: "2026-05-20",
     gizlilik_sinifi: "genel"
   },
   // NOT (V25): "Işıldak Lojistik puantaj gönderim takvimi" kaydı buradan kaldırıldı.
   // Şirkete özel operasyonel bilgi Bilgi Bankası'na girmez; aynı bilgi zaten
   // `kh1` know-how notu olarak şirket sayfasının akışında duruyor.
-  // Onay kuyruğunun (Doğrulama Kuyruğu ekranı) ilk açılışta dolu gelmesi için:
+  // V44: Bu üç kayıt eskiden onay kuyruğunu doldurmak için 'onay_bekliyor'
+  // durumundaydı. Onay kademesi kaldırıldığında doğrudan yayına alındılar.
   // biri uzman girdisi, ikisi scraper (mevzuat taraması) kaynaklı.
   // AI cevaplarından türeyen kayıt kuyruğa düşmez.
   {
@@ -297,10 +278,8 @@ export const mockKBKayitlari = [
     // arındırılmış hâlde giriyor — genel mevzuat bilgisi olarak.
     sirket_id: null,
     tag_id: ["t1", "t13"],
-    durum: "onay_bekliyor",
-    verified: false,
-    onaylayan_id: null,
-    onay_tarihi: null,
+    verified: true,
+    tarih: "2026-08-19",
     gizlilik_sinifi: "genel"
   },
   {
@@ -311,10 +290,8 @@ export const mockKBKayitlari = [
     kaynak_mevzuat_id: "mk9",
     sirket_id: null,
     tag_id: ["t12"],
-    durum: "onay_bekliyor",
-    verified: false,
-    onaylayan_id: null,
-    onay_tarihi: null,
+    verified: true,
+    tarih: "2026-08-17",
     gizlilik_sinifi: "genel"
   },
   {
@@ -325,25 +302,8 @@ export const mockKBKayitlari = [
     kaynak_mevzuat_id: "mk10",
     sirket_id: null,
     tag_id: ["t5"],
-    durum: "onay_bekliyor",
-    verified: false,
-    onaylayan_id: null,
-    onay_tarihi: null,
-    gizlilik_sinifi: "genel"
-  },
-  {
-    id: "kb15",
-    baslik: "Yıllık izin devri sınırsız mıdır?",
-    icerik: "Reddedilmiş örnek kayıt — içerik yeterince kaynaklandırılmadığı için onaydan geçmedi.",
-    kaynak_soru_id: null,
-    kaynak_mevzuat_id: null,
-    sirket_id: null,
-    tag_id: ["t8"],
-    durum: "reddedildi",
-    verified: false,
-    onaylayan_id: "u3",
-    onay_tarihi: "2026-08-10",
-    red_gerekcesi: "Kaynak referansı yok. Bilgi Bankası'na yalnızca mevzuat kaynağına dayanan kayıt girer.",
+    verified: true,
+    tarih: "2026-08-14",
     gizlilik_sinifi: "genel"
   },
   // GENİŞLETME (V26): iskanunu.com "Sizin Sorduklarınız" köşesindeki gerçek
@@ -358,10 +318,8 @@ export const mockKBKayitlari = [
     kaynak_turu: "mevzuat_taramasi",
     sirket_id: null,
     tag_id: ["t2", "t27"],
-    durum: "yayinda",
     verified: true,
-    onaylayan_id: "u4",
-    onay_tarihi: "2026-04-30",
+    tarih: "2026-04-30",
     gizlilik_sinifi: "genel"
   },
   {
@@ -373,10 +331,8 @@ export const mockKBKayitlari = [
     kaynak_turu: "mevzuat_taramasi",
     sirket_id: null,
     tag_id: ["t5", "t18", "t16"],
-    durum: "yayinda",
     verified: true,
-    onaylayan_id: "u3",
-    onay_tarihi: "2026-04-10",
+    tarih: "2026-04-10",
     gizlilik_sinifi: "genel"
   },
   {
@@ -388,10 +344,8 @@ export const mockKBKayitlari = [
     kaynak_turu: "mevzuat_taramasi",
     sirket_id: null,
     tag_id: ["t19"],
-    durum: "yayinda",
     verified: true,
-    onaylayan_id: "u4",
-    onay_tarihi: "2025-11-06",
+    tarih: "2025-11-06",
     gizlilik_sinifi: "genel"
   },
   {
@@ -403,10 +357,8 @@ export const mockKBKayitlari = [
     kaynak_turu: "mevzuat_taramasi",
     sirket_id: null,
     tag_id: ["t4", "t20"],
-    durum: "yayinda",
     verified: true,
-    onaylayan_id: "u3",
-    onay_tarihi: "2025-11-06",
+    tarih: "2025-11-06",
     gizlilik_sinifi: "genel"
   },
   {
@@ -418,10 +370,8 @@ export const mockKBKayitlari = [
     kaynak_turu: "mevzuat_taramasi",
     sirket_id: null,
     tag_id: ["t1", "t21"],
-    durum: "yayinda",
     verified: true,
-    onaylayan_id: "u4",
-    onay_tarihi: "2025-10-29",
+    tarih: "2025-10-29",
     gizlilik_sinifi: "genel"
   },
   {
@@ -433,10 +383,8 @@ export const mockKBKayitlari = [
     kaynak_turu: "mevzuat_taramasi",
     sirket_id: null,
     tag_id: ["t8", "t13"],
-    durum: "yayinda",
     verified: true,
-    onaylayan_id: "u3",
-    onay_tarihi: "2025-10-16",
+    tarih: "2025-10-16",
     gizlilik_sinifi: "genel"
   },
   {
@@ -448,10 +396,8 @@ export const mockKBKayitlari = [
     kaynak_turu: "mevzuat_taramasi",
     sirket_id: null,
     tag_id: ["t16", "t23"],
-    durum: "yayinda",
     verified: true,
-    onaylayan_id: "u4",
-    onay_tarihi: "2025-10-10",
+    tarih: "2025-10-10",
     gizlilik_sinifi: "genel"
   },
   {
@@ -463,10 +409,8 @@ export const mockKBKayitlari = [
     kaynak_turu: "mevzuat_taramasi",
     sirket_id: null,
     tag_id: ["t6"],
-    durum: "yayinda",
     verified: true,
-    onaylayan_id: "u3",
-    onay_tarihi: "2025-09-25",
+    tarih: "2025-09-25",
     gizlilik_sinifi: "genel"
   },
   {
@@ -478,10 +422,8 @@ export const mockKBKayitlari = [
     kaynak_turu: "mevzuat_taramasi",
     sirket_id: null,
     tag_id: ["t2", "t3"],
-    durum: "yayinda",
     verified: true,
-    onaylayan_id: "u4",
-    onay_tarihi: "2025-08-28",
+    tarih: "2025-08-28",
     gizlilik_sinifi: "genel"
   },
   {
@@ -493,10 +435,8 @@ export const mockKBKayitlari = [
     kaynak_turu: "mevzuat_taramasi",
     sirket_id: null,
     tag_id: ["t3", "t17"],
-    durum: "yayinda",
     verified: true,
-    onaylayan_id: "u3",
-    onay_tarihi: "2025-08-21",
+    tarih: "2025-08-21",
     gizlilik_sinifi: "genel"
   },
   {
@@ -508,10 +448,8 @@ export const mockKBKayitlari = [
     kaynak_turu: "mevzuat_taramasi",
     sirket_id: null,
     tag_id: ["t26", "t1"],
-    durum: "yayinda",
     verified: true,
-    onaylayan_id: "u4",
-    onay_tarihi: "2025-03-27",
+    tarih: "2025-03-27",
     gizlilik_sinifi: "genel"
   },
   {
@@ -523,10 +461,8 @@ export const mockKBKayitlari = [
     kaynak_turu: "mevzuat_taramasi",
     sirket_id: null,
     tag_id: ["t22", "t14"],
-    durum: "yayinda",
     verified: true,
-    onaylayan_id: "u3",
-    onay_tarihi: "2025-03-20",
+    tarih: "2025-03-20",
     gizlilik_sinifi: "genel"
   },
   {
@@ -538,10 +474,8 @@ export const mockKBKayitlari = [
     kaynak_turu: "mevzuat_taramasi",
     sirket_id: null,
     tag_id: ["t1", "t23"],
-    durum: "yayinda",
     verified: true,
-    onaylayan_id: "u4",
-    onay_tarihi: "2025-03-13",
+    tarih: "2025-03-13",
     gizlilik_sinifi: "genel"
   },
   {
@@ -553,10 +487,8 @@ export const mockKBKayitlari = [
     kaynak_turu: "mevzuat_taramasi",
     sirket_id: null,
     tag_id: ["t14", "t9"],
-    durum: "yayinda",
     verified: true,
-    onaylayan_id: "u3",
-    onay_tarihi: "2025-02-20",
+    tarih: "2025-02-20",
     gizlilik_sinifi: "genel"
   },
   {
@@ -568,10 +500,8 @@ export const mockKBKayitlari = [
     kaynak_turu: "mevzuat_taramasi",
     sirket_id: null,
     tag_id: ["t24"],
-    durum: "yayinda",
     verified: true,
-    onaylayan_id: "u4",
-    onay_tarihi: "2025-05-23",
+    tarih: "2025-05-23",
     gizlilik_sinifi: "genel"
   },
   {
@@ -583,10 +513,8 @@ export const mockKBKayitlari = [
     kaynak_turu: "mevzuat_taramasi",
     sirket_id: null,
     tag_id: ["t3", "t27"],
-    durum: "yayinda",
     verified: true,
-    onaylayan_id: "u3",
-    onay_tarihi: "2025-04-10",
+    tarih: "2025-04-10",
     gizlilik_sinifi: "genel"
   },
   {
@@ -598,10 +526,8 @@ export const mockKBKayitlari = [
     kaynak_turu: "mevzuat_taramasi",
     sirket_id: null,
     tag_id: ["t25", "t14"],
-    durum: "yayinda",
     verified: true,
-    onaylayan_id: "u4",
-    onay_tarihi: "2025-06-18",
+    tarih: "2025-06-18",
     gizlilik_sinifi: "genel"
   },
   {
@@ -613,10 +539,8 @@ export const mockKBKayitlari = [
     kaynak_turu: "mevzuat_taramasi",
     sirket_id: null,
     tag_id: ["t5"],
-    durum: "yayinda",
     verified: true,
-    onaylayan_id: "u3",
-    onay_tarihi: "2025-10-23",
+    tarih: "2025-10-23",
     gizlilik_sinifi: "genel"
   }
 ];
@@ -703,8 +627,9 @@ export const mockSorular = [
     soran_id: "u7",
     sirket_id: "s5",
     tag_id: ["t9"],
-    durum: "acik",
+    durum: "eskale_edildi",
     created_at: "2026-08-21T16:30:00",
+    eskalasyon_tarihi: "2026-08-21T16:52:00",
     gizlilik_sinifi: "sirkete_ozel"
   },
   {
@@ -815,15 +740,17 @@ export const mockSorular = [
     gizlilik_sinifi: "sirkete_ozel"
   },
 
-  // ── Yeni açılmış, henüz işlem görmemiş sorular ──
+  // ── V43: "Açık" ara durumu kaldırıldı. Yeni soru oluşturulduğunda kayıt
+  //   doğrudan ortak uzman havuzuna düşer; bu blok da eskale_edildi olarak durur.
   {
     id: "q17",
     metin: "Yıllık izin ücretinin bordroda ayrı kalem olarak gösterilmesi zorunlu mu?",
     soran_id: "u1",
     sirket_id: null,
     tag_id: ["t8", "t14"],
-    durum: "acik",
+    durum: "eskale_edildi",
     created_at: "2026-08-24T09:05:00",
+    eskalasyon_tarihi: "2026-08-24T09:27:00",
     gizlilik_sinifi: "genel"
   },
   {
@@ -832,8 +759,9 @@ export const mockSorular = [
     soran_id: "u6",
     sirket_id: "s5",
     tag_id: ["t17"],
-    durum: "acik",
+    durum: "eskale_edildi",
     created_at: "2026-08-23T14:30:00",
+    eskalasyon_tarihi: "2026-08-23T14:51:00",
     gizlilik_sinifi: "sirkete_ozel"
   },
   {
@@ -854,8 +782,9 @@ export const mockSorular = [
     soran_id: "u2",
     sirket_id: "s4",
     tag_id: ["t1", "t12"],
-    durum: "acik",
+    durum: "eskale_edildi",
     created_at: "2026-08-22T17:10:00",
+    eskalasyon_tarihi: "2026-08-22T17:33:00",
     gizlilik_sinifi: "sirkete_ozel"
   },
 
@@ -1240,7 +1169,7 @@ export const mockCevaplar = [
     tip: "uzman",
     metin: "Yıllık izin devri sınırsız değildir: izin, hak kazanıldığı yılı takip eden bir yıl içinde kullandırılmalıdır. Devredilen izinlerin yıl bazında ayrı takip edilmesi ve izin defterine işlenmesi gerekir. Ergene Tekstil'de devir bakiyesi bordro dönemiyle birlikte kontrol ediliyor.",
     cevaplayan_id: "u3",
-    referanslar: ["kb15"],
+    referanslar: ["kb8"],
     ekler: ["izin-devir-takip.xlsx"],
     verified: true,
     verified_by: "u3",
@@ -1557,6 +1486,221 @@ export const mockKnowHowNotlari = [
     metin: "Demir İnşaat taşeron çalışanlarını ayrı listede iletiyor; bordro öncesi iki listenin birleştirildiği teyit edilmeli.",
     yazan_id: "u6",
     durum: "oneri"
+  }
+];
+
+// ---------- ŞİRKET DOKÜMANLARI (V42 — şirket dosyasına yüklenen belgeler) ----------
+// Şirkete özel, tanımı gereği gizli belgeler: puantaj takvimi, prosedür, talimat.
+// `bolumler` yalnızca bir önizleme metni değil, Dasi'nin OKUDUĞU birimdir:
+// otomatik cevap eşleşmesi bölüm bazında yapılır ve cevabın kaynağı olarak
+// "belge + bölüm" gösterilir (bkz. api-client.js → dokumanEslesmesiBul).
+// Prototipte gerçek dosya baytları yok; oturum içinde yüklenen dosyaların
+// içeriği api-client.js'teki bellek deposunda tutulur (bkz. dosyaDepo).
+export const mockSirketDokumanlari = [
+  {
+    id: "dok1",
+    sirket_id: "s1",
+    ad: "Ergene Tekstil Puantaj ve Bordro Takvimi 2026",
+    dosya_adi: "ergene-puantaj-bordro-takvimi-2026.pdf",
+    tur: "pdf",
+    boyut: 412_000,
+    yukleyen_id: "u1",
+    tarih: "2026-03-02T10:24:00",
+    gizlilik_sinifi: "sirkete_ozel",
+    tag_id: ["t9", "t14"],
+    durum: "hazir",
+    dasi_indeksli: true,
+    surum: "2026-1",
+    ozet: "Aylık puantaj kapanışı, fazla mesai onay akışı ve eksik gün bildirim takvimi.",
+    bolumler: [
+      {
+        baslik: "1. Puantaj kapanışı",
+        metin: "Ergene Tekstil puantajı her ayın 24'ünde saat 17:00'de kapanır. 24'ü hafta sonuna denk gelirse kapanış önceki iş gününe çekilir. Kapanıştan sonra gelen devamsızlık ve vardiya değişiklikleri bir sonraki dönemin puantajına yazılır; geriye dönük düzeltme yalnızca Operasyon Grup Yöneticisi onayıyla yapılır."
+      },
+      {
+        baslik: "2. Fazla mesai onay akışı",
+        metin: "Fazla mesai, vardiya sorumlusunun onayıyla puantaj sistemine girilir ve ay içinde 30 saati aşan taleplerde İnsan Kaynakları'nın ikinci onayı aranır. Onaysız girilen fazla mesai bordroya yansıtılmaz, bir sonraki dönemde düzeltme kaydı olarak işlenir. Fazla mesai yerine serbest zaman tercih edilecekse talep aynı ay içinde yazılı olarak bildirilir."
+      },
+      {
+        baslik: "3. Eksik gün bildirimi",
+        metin: "Eksik gün gerekçe kodları puantaj kapanışıyla birlikte bordro ekibine iletilir. Raporlu günler, istirahat kâğıdının sisteme yüklenmiş olması koşuluyla eksik gün olarak bildirilir. Kod ile rapor tarihlerinin örtüşmediği kayıtlar bordro öncesi kontrol listesine düşer."
+      }
+    ]
+  },
+  {
+    id: "dok2",
+    sirket_id: "s1",
+    ad: "Mavi Yaka İhbar Öneli ve Fesih Prosedürü",
+    dosya_adi: "ergene-ihbar-oneli-fesih-proseduru.docx",
+    tur: "docx",
+    boyut: 96_400,
+    yukleyen_id: "u2",
+    tarih: "2026-05-19T14:05:00",
+    gizlilik_sinifi: "sirkete_ozel",
+    tag_id: ["t11", "t16"],
+    durum: "hazir",
+    dasi_indeksli: true,
+    surum: "3",
+    ozet: "Mavi yaka kadroda ihbar öneli süreleri ve fesih dosyası hazırlık adımları.",
+    bolumler: [
+      {
+        baslik: "1. İhbar öneli süreleri",
+        metin: "Mavi yaka kadroda ihbar öneli, kanuni sürelerin üzerinde uygulanır: kıdemi 6 aya kadar olanda 4 hafta, 6 ay–1,5 yıl arasında 6 hafta, 1,5–3 yıl arasında 8 hafta, 3 yıldan fazla olanda 10 hafta. Toplu iş sözleşmesinden gelen bu artırım yalnızca üretim kadrosu için geçerlidir; beyaz yaka kadroda kanuni süreler uygulanır."
+      },
+      {
+        baslik: "2. Fesih dosyası hazırlığı",
+        metin: "Fesih bildirimi öncesinde savunma yazısı, devamsızlık tutanakları ve varsa disiplin kurulu kararı tek dosyada toplanır. Çıkış kodu, fesih nedeni ve yapılan ödemelerle uyumlu seçilir; kıdem tazminatı ödenecekse istifa kodu kullanılmaz. Dosya, çıkış bildirgesinden önce Müşteri Temsilcisi tarafından kontrol edilir."
+      }
+    ]
+  },
+  {
+    id: "dok3",
+    sirket_id: "s1",
+    ad: "Yıllık İzin Devir ve Kullanım Talimatı",
+    dosya_adi: "ergene-yillik-izin-talimati.pdf",
+    tur: "pdf",
+    boyut: 188_200,
+    yukleyen_id: "u1",
+    tarih: "2026-01-15T09:40:00",
+    gizlilik_sinifi: "sirkete_ozel",
+    tag_id: ["t8"],
+    durum: "hazir",
+    dasi_indeksli: true,
+    surum: "2026-1",
+    ozet: "İzin taleplerinin akışı, devir sınırı ve üretim duruş dönemlerinde toplu izin.",
+    bolumler: [
+      {
+        baslik: "1. İzin talebi ve onay",
+        metin: "Yıllık izin talebi en az 10 gün önce sisteme girilir; vardiya sorumlusu ve bölüm yöneticisi onayından sonra izin kartına işlenir. Üretimin durduğu Temmuz'un ilk iki haftasında toplu izin uygulanır ve bu dönem herkesin izin bakiyesinden düşülür."
+      },
+      {
+        baslik: "2. Devir ve bakiye takibi",
+        metin: "Devreden izin bakiyesi en fazla 10 gün olarak taşınır; aşan kısım bir sonraki yılın ilk çeyreğinde kullandırılır. İzin bakiyesi bordro ekibine her çeyrek sonunda izin devir takip dosyasıyla iletilir. İşten ayrılışta kullanılmayan izin, ayrılış tarihindeki giydirilmiş brüt ücret üzerinden ödenir."
+      }
+    ]
+  },
+  {
+    id: "dok4",
+    sirket_id: "s2",
+    ad: "Şube Bazlı SGK Bildirim Rehberi",
+    dosya_adi: "isildak-sube-sgk-bildirim-rehberi.pdf",
+    tur: "pdf",
+    boyut: 341_800,
+    yukleyen_id: "u2",
+    tarih: "2026-04-08T11:15:00",
+    gizlilik_sinifi: "sirkete_ozel",
+    tag_id: ["t1"],
+    durum: "hazir",
+    dasi_indeksli: true,
+    surum: "2",
+    ozet: "İzmir ve Mersin şubelerinin ayrı işyeri dosyaları üzerinden bildirim akışı.",
+    bolumler: [
+      {
+        baslik: "1. İşyeri dosyaları",
+        metin: "Işıldak Lojistik'in İstanbul merkez, İzmir ve Mersin şubeleri için üç ayrı SGK işyeri dosyası vardır. İşe giriş, işten ayrılış ve aylık prim/hizmet belgesi bildirimleri çalışanın fiilen çalıştığı şubenin dosyası üzerinden yapılır. Şubeler arası görevlendirmede nakil bildirimi yapılmadan puantaj aktarılmaz."
+      },
+      {
+        baslik: "2. Teşvik takibi",
+        metin: "Teşvikler işyeri dosyası bazında izlenir; yeni açılan dosyaya eski dosyanın teşvik hakları otomatik taşınmaz. Dosya bazında borç sorgusu her ayın 20'sinde yapılır, borç görünen dosyada teşvik uygulanmadan önce Müşteri Temsilcisi bilgilendirilir."
+      },
+      {
+        baslik: "3. Bildirim takvimi",
+        metin: "İşe giriş bildirgesi çalışma başlangıcından önce, işten ayrılış bildirgesi ayrılışı takip eden 10 gün içinde verilir. Aylık prim ve hizmet belgesi, takip eden ayın 26'sına kadar gönderilir; şube listeleri merkez tarafından 22'sinde kilitlenir."
+      }
+    ]
+  },
+  {
+    id: "dok5",
+    sirket_id: "s2",
+    ad: "Puantaj Gönderim Kontrol Listesi",
+    dosya_adi: "isildak-puantaj-kontrol-listesi.xlsx",
+    tur: "xlsx",
+    boyut: 54_600,
+    yukleyen_id: "u6",
+    tarih: "2026-08-20T16:32:00",
+    gizlilik_sinifi: "sirkete_ozel",
+    tag_id: ["t9", "t14"],
+    // Yeni yüklenen belge: metin çıkarımı ve indeksleme sürüyor. Bu durumdaki
+    // belge listede görünür ve indirilebilir ama Dasi kaynak olarak kullanmaz.
+    durum: "isleniyor",
+    dasi_indeksli: false,
+    surum: "1",
+    ozet: "Puantaj gönderimi öncesi kontrol adımları (indeksleme sürüyor).",
+    bolumler: []
+  },
+  {
+    id: "dok6",
+    sirket_id: "s3",
+    ad: "Vardiya Planı Kilitleme Prosedürü",
+    dosya_adi: "kaya-vardiya-kilitleme-proseduru.docx",
+    tur: "docx",
+    boyut: 74_900,
+    yukleyen_id: "u1",
+    tarih: "2026-02-11T13:50:00",
+    gizlilik_sinifi: "sirkete_ozel",
+    tag_id: ["t9"],
+    durum: "hazir",
+    dasi_indeksli: true,
+    surum: "1",
+    ozet: "Vardiya planının ayın 20'sinde kilitlenmesi ve sonraki döneme aktarım.",
+    bolumler: [
+      {
+        baslik: "1. Kilitleme takvimi",
+        metin: "Kaya Otomotiv vardiya planı her ayın 20'sinde kilitlenir. Kilitlemeden sonra gelen vardiya değişiklikleri bir sonraki döneme yazılır, cari dönem puantajına işlenmez. İstisnai değişiklikler yalnızca üretim müdürünün yazılı talebiyle açılır."
+      }
+    ]
+  },
+  {
+    id: "dok7",
+    sirket_id: "s5",
+    ad: "Taşeron İSG Eğitim Kayıt Talimatı",
+    dosya_adi: "demir-taseron-isg-egitim-talimati.pdf",
+    tur: "pdf",
+    boyut: 268_400,
+    yukleyen_id: "u6",
+    tarih: "2026-06-24T15:10:00",
+    gizlilik_sinifi: "sirkete_ozel",
+    tag_id: ["t17"],
+    durum: "hazir",
+    dasi_indeksli: true,
+    surum: "2",
+    ozet: "Taşeron çalışanların İSG eğitim kayıtlarının hangi dosyada tutulacağı.",
+    bolumler: [
+      {
+        baslik: "1. Kayıtların tutulduğu dosya",
+        metin: "Taşeron çalışanların İSG eğitim kayıtları, eğitimi kim verdiyse onun dosyasında saklanır: eğitim asıl işveren organizasyonunda verildiyse kayıt Demir İnşaat'ın İSG dosyasına, taşeron kendi programıyla verdiyse taşeronun dosyasına işlenir. Her iki hâlde de eğitim katılım tutanağının bir kopyası saha giriş dosyasına eklenir."
+      },
+      {
+        baslik: "2. Saha girişi ve denetim",
+        metin: "Eğitim kaydı olmayan taşeron çalışanına saha kartı verilmez. Denetimde ibraz edilmek üzere katılım tutanakları, eğitim içeriği ve eğiticinin belgesi birlikte arşivlenir; arşiv süresi çalışanın sahadan ayrılışından itibaren beş yıldır."
+      }
+    ]
+  },
+  {
+    id: "dok8",
+    sirket_id: "s5",
+    ad: "Bordro Teslim ve Ücret Zarfı Politikası",
+    dosya_adi: "demir-bordro-teslim-politikasi.pdf",
+    tur: "pdf",
+    boyut: 205_700,
+    yukleyen_id: "u6",
+    tarih: "2026-07-07T10:02:00",
+    gizlilik_sinifi: "sirkete_ozel",
+    tag_id: ["t14"],
+    durum: "hazir",
+    dasi_indeksli: true,
+    surum: "1",
+    ozet: "Bordro ve ücret hesap pusulasının teslim yöntemi, imza ve arşiv kuralları.",
+    bolumler: [
+      {
+        baslik: "1. Teslim yöntemi",
+        metin: "Ücret hesap pusulası, ödeme gününden en geç iki iş günü sonra çalışanın kurumsal e-posta adresine şifreli olarak iletilir. Kurumsal e-postası olmayan saha çalışanlarına basılı pusula, şantiye şefi aracılığıyla imza karşılığı teslim edilir."
+      },
+      {
+        baslik: "2. İmza ve arşiv",
+        metin: "İmzalı pusula nüshaları şantiye bazında toplanır ve ay sonunda merkez insan kaynaklarına iletilir. Elektronik teslimde e-posta gönderim kaydı ispat belgesi olarak saklanır. Pusula arşivi en az beş yıl saklanır; taşeron çalışanların pusulaları bu arşive dahil edilmez."
+      }
+    ]
   }
 ];
 

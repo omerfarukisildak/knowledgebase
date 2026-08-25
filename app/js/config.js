@@ -42,10 +42,11 @@ export const SIDEBAR = [
   {
     // Uzman/admin iş kuyrukları. Operasyon kullanıcısında bu grup hiç
     // görünmez, dolayısıyla onun menüsü "Ana" ve "Bilgi"den ibaret kalır.
+    // V44: "Doğrulama Kuyruğu" kaldırıldı — Bilgi Bankası'na kayıt girmek için
+    // onay kademesi yok, uzman cevabı doğrudan kalıcı bilgiye dönüşüyor.
     baslik: 'İş Akışı',
     maddeler: [
       { ad: 'Eskalasyon Havuzu',    yol: 'havuz.html',      ikon: 'inbox',  roller: ['bilgi_uzmani', 'admin'], sayac: 'havuz',      saltOkur: ['admin'] },
-      { ad: 'Doğrulama Kuyruğu',    yol: 'dogrulama.html',  ikon: 'verify', roller: ['bilgi_uzmani', 'admin'], sayac: 'dogrulama',  saltOkur: ['admin'] },
       { ad: 'Raporlanan İçerikler', yol: 'raporlanan.html', ikon: 'bell',   roller: ['bilgi_uzmani', 'admin'], sayac: 'raporlanan', saltOkur: ['admin'] }
     ]
   },
@@ -78,7 +79,10 @@ export const ROL_ETIKETLERI = {
 
 export const DURUM_ETIKETLERI = {
   // Soru durumları (03 §2)
-  acik: { ad: 'Açık', renk: 'notr' },
+  // V43: soruda 'acik' ara durumu yok. Kayıt oluşur oluşmaz ya Dasi cevaplar
+  // ('otomatik_cevaplandi' — yalnızca Dasi ekranında görünür) ya da ortak
+  // havuza düşer ('eskale_edildi'). Sorular ekranı yalnızca
+  // 'eskale_edildi' + 'cozuldu' gösterir.
   otomatik_cevaplandi: { ad: 'Dasi çözdü', renk: 'mavi' },
   cozuldu: { ad: 'Çözüldü', renk: 'yesil' },
   eskale_edildi: { ad: 'Uzman bekliyor', renk: 'amber' },
@@ -87,7 +91,8 @@ export const DURUM_ETIKETLERI = {
   onay_bekliyor: { ad: 'Onay bekliyor', renk: 'mavi' },
   yayinda: { ad: 'Yayında', renk: 'yesil' },
   reddedildi: { ad: 'Reddedildi', renk: 'kirmizi' },
-  // Flag durumları
+  // Flag durumları ('acik' yalnızca raporlanan içerik akışında kullanılır)
+  acik: { ad: 'Açık', renk: 'notr' },
   inceleniyor: { ad: 'İnceleniyor', renk: 'mavi' },
   guncellendi: { ad: 'Güncellendi', renk: 'yesil' },
   kapandi: { ad: 'Kapandı', renk: 'notr' },
@@ -123,6 +128,35 @@ export const KAYNAK_TERCIHLERI = [
   { id: 'tum_kaynaklar',  ad: 'Tüm Kaynaklar',  ikon: 'filter',
     aciklama: 'Hepsi öncelik sırasıyla taranır: mevzuat → duyuru → içtihat.' }
 ];
+
+// ═══════════════════════════════════════════════════════════════════════════
+// ŞİRKET DOKÜMANLARI (V42)
+//
+// Şirket dosyasına yüklenen belgelerin tür tablosu. Renk/ikon eşlemesi TEK
+// YERDE: yeni bir dosya türü desteklenecekse yalnızca bu tabloya satır düşülür.
+// `mime` alanı yükleme kutusundaki accept listesini de besler.
+// ═══════════════════════════════════════════════════════════════════════════
+
+export const DOKUMAN_TURLERI = {
+  pdf:  { ad: 'PDF',          ikon: 'doc',  renk: 'kirmizi', uzanti: '.pdf',  mime: 'application/pdf' },
+  docx: { ad: 'Word',         ikon: 'doc',  renk: 'mavi',    uzanti: '.docx', mime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' },
+  xlsx: { ad: 'Excel',        ikon: 'calc', renk: 'yesil',   uzanti: '.xlsx', mime: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' },
+  pptx: { ad: 'PowerPoint',   ikon: 'chart',renk: 'turuncu', uzanti: '.pptx', mime: 'application/vnd.openxmlformats-officedocument.presentationml.presentation' },
+  txt:  { ad: 'Metin',        ikon: 'note', renk: 'notr',    uzanti: '.txt',  mime: 'text/plain' },
+  md:   { ad: 'Markdown',     ikon: 'note', renk: 'notr',    uzanti: '.md',   mime: 'text/markdown' },
+  csv:  { ad: 'CSV',          ikon: 'calc', renk: 'yesil',   uzanti: '.csv',  mime: 'text/csv' },
+  eml:  { ad: 'E-posta',      ikon: 'mail', renk: 'mor',     uzanti: '.eml',  mime: 'message/rfc822' }
+};
+
+export const DOKUMAN_YUKLEME = {
+  // Prototip sınırı: yüklenen dosya oturum belleğinde tutulduğu için büyük
+  // dosyalar bilinçli olarak reddedilir. Gerçek ortamda bu sınır dosya
+  // deposunun (S3/Blob) sınırıdır ve sunucu tarafında da doğrulanır.
+  enBuyukBoyut: 10 * 1024 * 1024,
+  // Metin çıkarımı prototipte yalnızca düz metin türlerinde çalışır; diğer
+  // türlerde belgeyi Dasi'ye okutmak için özet/not alanı kullanılır.
+  metinTurleri: ['txt', 'md', 'csv', 'eml']
+};
 
 // Karşılama ekranının altındaki keşif bağlantıları. Sidebar'da zaten var olan
 // hedefler; burada pill/chip değil DÜZ BAĞLANTI olarak durur ki soru kutusunun

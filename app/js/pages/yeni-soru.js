@@ -91,11 +91,12 @@ function formHTML() {
       <div class="ds-kart">
         <div class="ds-kart-baslik">${ikon('info')}<h3>Ne olacak?</h3></div>
         <ol class="ds-kucuk ds-soluk" style="padding-left:18px;margin:0;line-height:1.9">
-          <li>Sistem, onaylı KB kayıtlarında eşleşme arar.</li>
-          <li>Eşleşme varsa kaynak göstererek cevap üretir.</li>
-          <li>Eşleşme yoksa <strong>uydurmaz</strong> — "kayıtlı bilgi bulunamadı" der.</li>
-          <li>Cevabı yeterli/yetersiz işaretlersin.</li>
-          <li>Yetersizse soru ortak eskalasyon havuzuna düşer (kişiye atanmaz).</li>
+          <li>Soru <strong>ortak Bilgi Uzmanı havuzuna</strong> düşer — kişiye atanmaz.</li>
+          <li>Sorular ekranında <strong>"Uzman bekliyor"</strong> olarak görünür.</li>
+          <li>Havuzdaki uzmanlardan biri devralıp cevaplar.</li>
+          <li>Cevap geldiğinde soru <strong>"Çözüldü"</strong> olur.</li>
+          <li>Önce Dasi'nin kayıtlı bilgiden cevaplamasını istiyorsan
+              <a href="dasi.html">Dasi ile sohbet</a> yolunu kullan.</li>
         </ol>
       </div>
       <div class="ds-kart">
@@ -222,10 +223,13 @@ async function onerileriCiz(metin) {
         sirket_id: $('#sirket').value || null,
         tag_id: seciliEtiketler.map(t => t.id),
         gizlilik_sinifi: $('#form').dataset.gizlilik || 'genel',
-        kaynak_tercihi: $('#kaynak').value
+        kaynak_tercihi: $('#kaynak').value,
+        // V43: form doğrudan uzmana sorma yoludur — Dasi taraması yapılmaz,
+        // kayıt "Uzman bekliyor" olarak havuza düşer.
+        otomatik_cevap: false
       }), { mesaj: 'Soru gönderilemedi.' });
       if (!sonuc) return;
-      toast('Soru oluşturuldu, cevap için yönlendiriliyorsun.', 'olumlu');
+      toast('Soru uzman havuzuna iletildi.', 'olumlu');
       sayaclariYenile();
       setTimeout(() => { location.href = `sorular.html?soru=${encodeURIComponent(sonuc.id)}`; }, 400);
     });

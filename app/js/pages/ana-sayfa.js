@@ -3,7 +3,7 @@
 
 import { iskeletKur, pwaKur, mevcutKullanici, rolVar } from '../app-shell.js';
 import {
-  getSorular, getHavuz, getOnayKuyrugu, getFlagListesi, getBulten,
+  getSorular, getHavuz, getFlagListesi, getBulten,
   getKBKayitlari
 } from '../api-client.js';
 import { ikon } from '../ikonlar.js';
@@ -38,7 +38,7 @@ function bilgiSatiri(k) {
       <small>${kacir(kisalt(k.icerik, 105))}</small>
     </span>
     <span class="ds-pano-bilgi-etiket">${etiketHTML(k.etiketler)}</span>
-    <span class="ds-pano-bilgi-tarih">${kacir(tarih(k.onay_tarihi))}</span>
+    <span class="ds-pano-bilgi-tarih">${kacir(tarih(k.guncelleme_tarihi || k.tarih))}</span>
     ${ikon('arrow')}
   </a>`;
 }
@@ -86,18 +86,15 @@ function ciz(d) {
           ad: 'Eskalasyon', aciklama: 'Uzman yanıtı bekliyor', yol: 'havuz.html'
         }
       : {
-          ikonAd: 'book', renk: 'mor', sayi: d.kb.length,
-          ad: 'Doğrulanmış bilgi', aciklama: 'Yayındaki kayıtlar', yol: 'bilgi-bankasi.html'
+          ikonAd: 'check', renk: 'mor', sayi: d.benimCozulen.length,
+          ad: 'Çözülen sorum', aciklama: 'Cevabı gelen sorular', yol: 'sorular.html'
         },
-    uzmanVeyaAdmin
-      ? {
-          ikonAd: 'verify', renk: 'yesil', sayi: d.onay.length,
-          ad: 'Doğrulama', aciklama: 'İnceleme bekliyor', yol: 'dogrulama.html'
-        }
-      : {
-          ikonAd: 'verify', renk: 'yesil', sayi: d.kb.slice(0, 5).length,
-          ad: 'Yeni bilgi', aciklama: 'Son doğrulananlar', yol: 'bilgi-bankasi.html'
-        },
+    // V44: Doğrulama kuyruğu kartı kaldırıldı. Yerine kalıcı bilgi hacmi —
+    // kuyruk yerine sonuç. Her iki rol de aynı kartı görür.
+    {
+      ikonAd: 'book', renk: 'yesil', sayi: d.kb.length,
+      ad: 'Bilgi kaydı', aciklama: 'Bilgi Bankası\'nda', yol: 'bilgi-bankasi.html'
+    },
     {
       ikonAd: 'question', renk: 'turuncu', sayi: d.benimAcik.length,
       ad: 'Açık sorum', aciklama: 'Yanıt bekleyen sorular', yol: 'sorular.html'
@@ -106,11 +103,10 @@ function ciz(d) {
 
   const bekleyenler = uzmanVeyaAdmin ? [
     { ikonAd: 'inbox', renk: 'mavi', sayi: d.havuz.length, ad: 'Eskalasyon havuzu', yol: 'havuz.html' },
-    { ikonAd: 'verify', renk: 'yesil', sayi: d.onay.length, ad: 'Doğrulama kuyruğu', yol: 'dogrulama.html' },
     { ikonAd: 'bell', renk: 'turuncu', sayi: d.flaglar.length, ad: 'Raporlanan içerikler', yol: 'raporlanan.html' }
   ] : [
     { ikonAd: 'question', renk: 'mavi', sayi: d.benimAcik.length, ad: 'Yanıt bekleyen sorularım', yol: 'sorular.html' },
-    { ikonAd: 'book', renk: 'yesil', sayi: d.kb.slice(0, 5).length, ad: 'Yeni doğrulanan bilgiler', yol: 'bilgi-bankasi.html' }
+    { ikonAd: 'book', renk: 'yesil', sayi: d.kb.length, ad: 'Bilgi Bankası kayıtları', yol: 'bilgi-bankasi.html' }
   ];
 
   return `<div class="ds-pano">
@@ -134,7 +130,7 @@ function ciz(d) {
           <div class="ds-pano-kart-baslik">
             <div>
               <span class="ds-pano-ust-etiket">Bilgi Bankası</span>
-              <h2>Son doğrulanan bilgiler</h2>
+              <h2>Son eklenen bilgiler</h2>
             </div>
             <a class="ds-pano-tum-link" href="bilgi-bankasi.html">Tümünü gör ${ikon('arrow')}</a>
           </div>
@@ -142,7 +138,7 @@ function ciz(d) {
             <span>Bilgi</span><span>Etiketler</span><span>Güncellendi</span><span></span>
           </div>
           <div class="ds-pano-bilgi-listesi">
-            ${d.kb.length ? d.kb.slice(0, 6).map(bilgiSatiri).join('') : bosDurum('Henüz doğrulanmış bilgi yok')}
+            ${d.kb.length ? d.kb.slice(0, 6).map(bilgiSatiri).join('') : bosDurum('Henüz bilgi kaydı yok')}
           </div>
         </section>
       </div>
@@ -187,17 +183,17 @@ function ciz(d) {
   const d = await guvenli(async () => {
     const ben = mevcutKullanici();
     const uzmanVeyaAdmin = rolVar('bilgi_uzmani', 'admin');
-    const [sorular, havuz, onay, flaglar, bulten, kb] = await Promise.all([
+    const [sorular, havuz, flaglar, bulten, kb] = await Promise.all([
       getSorular({ soran_id: ben.id }),
       uzmanVeyaAdmin ? getHavuz() : Promise.resolve([]),
-      uzmanVeyaAdmin ? getOnayKuyrugu() : Promise.resolve([]),
       uzmanVeyaAdmin ? getFlagListesi({ durum: 'acik' }) : Promise.resolve([]),
       getBulten(),
-      getKBKayitlari({ durum: 'yayinda' })
+      getKBKayitlari()
     ]);
     return {
-      havuz, onay, flaglar, bulten, kb,
-      benimAcik: sorular.filter(s => ['acik', 'eskale_edildi'].includes(s.durum))
+      havuz, flaglar, bulten, kb,
+      benimAcik: sorular.filter(s => s.durum === 'eskale_edildi'),
+      benimCozulen: sorular.filter(s => ['cozuldu', 'otomatik_cevaplandi'].includes(s.durum))
     };
   }, { hedef: '#ds-icerik', mesaj: 'Ana sayfa yüklenemedi.' });
 

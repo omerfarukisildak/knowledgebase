@@ -38,12 +38,11 @@ app/
 ├── yeni-soru.html          → Yapılandırılmış soru formu
 ├── sorular.html            → Tüm sorular + "Sadece Benimkiler" filtresi
 ├── havuz.html              → Eskalasyon havuzu (ortak kuyruk)
-├── dogrulama.html          → KB onay kademesi
 ├── raporlanan.html         → Flag inceleme
 ├── bilgi-bankasi.html      → Yayındaki KB kayıtları (kaynağa dayalı genel bilgi)
 ├── etiketler.html          → Tag taksonomisi
 ├── sirketler.html          → Şirket listesi
-├── sirket.html?id=…        → Şirket sayfası (kronolojik akış)
+├── sirket.html?id=…        → Şirket sayfası (kayıtlar · operasyon notu · dokümanlar)
 ├── know-how.html           → Know-how notları (atandığın şirketler; çapraz liste)
 ├── bulten.html             → Haftalık Mevzuat Bülteni (her Pazartesi bir sayı)
 ├── bulten-detay.html?id=…  → Bülten kaydının okuma sayfası
@@ -90,13 +89,16 @@ Bu betik beş şeyi doğrular: `mock-data.js`'i kimin import ettiği, HTML'lerin
 script'ler, sayfa script'lerinin bağımlılıkları ve `sessionStorage` kullanımının
 `api-client.js` ile sınırlı kalması.
 
-### 1b. Bilgi Bankası kaynağa dayalı GENEL bilgi tutar
-Yayındaki her KB kaydı bir mevzuat içeriğine bağlıdır ve şirkete özel bilgi
-içermez. Kural `api-client.js` → `onaylaKBKaydi` içinde uygulanır: bu iki koşul
-sağlanmadıkça kayıt yayına alınamaz. Şirkete özel soru–cevap Sorular ekranında,
-şirket sayfasının akışında ve know-how notlarında durur. Şirket sorusundan doğan
-bir kayıt, uzman kaynağa bağlayıp şirket bilgisinden arındırdıktan sonra KB'ye
-girer (Doğrulama Kuyruğu → "Yayına hazırla"). Ayrıntı: NOTLAR.md V25.
+### 1b. Bilgi Bankası GENEL bilgi tutar, onay kademesi yoktur (V44)
+Bilgi Bankası kayıtlarının **durumu, onaylayanı ve onay tarihi yoktur**: uzman
+cevabı doğrudan kalıcı bilgiye dönüşür, ayrı bir doğrulama kuyruğu yok. Kayıtta
+şirkete özel bilgi bulunmaz — kural `api-client.js` → `postKBKaydi` içinde,
+kaydın yazıldığı anda uygulanır. Şirkete özel soru–cevap Sorular ekranında,
+şirket sayfasının akışında ve operasyon notlarında durur; şirket sorusundan
+doğan kayıt, Eskalasyon Havuzu'ndaki "Bilgi Bankası kaydı oluştur" formunda
+şirket bilgisinden arındırılarak eklenir. Kaynak bağı (05 §3) korunur ama artık
+zorunlu değil; kaynağı olmayan kayıt ekranda dürüstçe "—" olarak görünür.
+Ayrıntı: NOTLAR.md V25 ve §38.
 
 ### 1b-2. Şirkete özel içerik atanmış ekibe açıktır (Ç8)
 Şirket kaydı ve şirket sayfası herkese açık; **şirkete özel içerik** değil.
@@ -121,7 +123,7 @@ cümlelerimizle özetlenmiştir; birebir kopya yoktur. Her kayıt, dayandığı 
 | Soru sorma, tag önerisi | **Gerçek** |
 | Otomatik cevap | **Mock** — etiket/anahtar kelime skorlaması, `mockKBKayitlari` üzerinde |
 | Derin Araştırma | **Mock** — sabit kaynak listesinden simülasyon |
-| Eskalasyon, onay kademesi, verified, onay/red, flag | **Gerçek akış**, mock veri üzerinde |
+| Eskalasyon, kalıcı bilgi kaydı, verified, onay/red geribildirimi, flag | **Gerçek akış**, mock veri üzerinde |
 | Şirket sayfası, tag yönetimi | **Gerçek**, mock veri üzerinde |
 | Haftalık Bülten | **Mock** — sabit haftalık sayılar, zamanlanmış tarama yok |
 | Scraper | **Yok** — hiçbir ekranda gösterilmiyor |
@@ -183,10 +185,16 @@ Uygulanan fonksiyonlar: `13 §2`'deki 20 fonksiyon + `13 §2.1`'deki 9 ek fonksi
 2. Aynı ekranda **zor bir soru** sor → "kayıtlı bilgi bulunamadı" (uydurmuyor) →
    Derin Araştırma dene → "Uzmana yönlendir"
 3. **Göksel Bey** (bilgi uzmanı) rolüne geç → `havuz.html` → soruyu cevapla →
-   KB'ye öner → `dogrulama.html` → onayla → yayına girer
+   "Bilgi Bankası kaydı oluştur" formunda içeriği genelleştir → kayıt anında
+   `bilgi-bankasi.html`'de ve Dasi'nin kaynak havuzunda
 4. `sirket.html?id=s2` → Işıldak Lojistik'in tüm geçmişi tek ekranda (devir teslim)
-5. **Ömer** (admin) rolüne geç → `etiketler.html` + `metrikler.html`
-6. Mobil görünüm / PWA "ana ekrana ekle"
+   → **Dokümanlar** sekmesi: şirket dosyasındaki belgeler; satırdan önizleme/indirme,
+   sürükle-bırak ile yeni belge yükleme
+5. `dasi.html` → şirket olarak Ergene Tekstil seç → "Puantaj kapanışı hangi gün?" →
+   Dasi cevabı şirket belgesinden kurar, "Şirket belgesinden" rozetiyle işaretler;
+   kaynak bağlantısı belgenin ilgili bölümünü vurgulayarak açar
+6. **Ömer** (admin) rolüne geç → `etiketler.html` + `metrikler.html`
+7. Mobil görünüm / PWA "ana ekrana ekle"
 
 Veriyi başa döndürmek için: `ayarlar.html` → "Veriyi seed hâline sıfırla".
 
@@ -197,5 +205,7 @@ Veriyi başa döndürmek için: `ayarlar.html` → "Veriyi seed hâline sıfırl
 Tüm varsayımlar, belirsizlikler ve bilinçli kararlar → **[NOTLAR.md](NOTLAR.md)**
 
 Özet: otomatik PII tespiti yok · gerçek scraper yok · gerçek LLM yok · SSO yok ·
+gerçek dosya deposu yok (yüklenen belgenin baytları yalnızca o sekmede tutulur; seed
+belgeleri metin olarak indirilir) · PDF/Word'de metin çıkarımı yok (metin elle girilir) ·
 audit log yok · veri sekme bazlı (yenilemede korunur, sekme kapanınca sıfırlanır) ·
 dört göz ilkesi uygulanmadı (PRD §11 açık sorusu) · Dasi state'leri şimdilik aynı görsel.
