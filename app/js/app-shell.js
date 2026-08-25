@@ -161,7 +161,6 @@ async function bildirimAc(sayaclar) {
     : '';
   const icerik = [
     satir('Eskalasyon havuzunda bekleyen soru', sayaclar.havuz, 'havuz.html'),
-    satir('Doğrulama kuyruğunda bekleyen KB kaydı', sayaclar.dogrulama, 'dogrulama.html'),
     satir('Açık raporlanan içerik', sayaclar.raporlanan, 'raporlanan.html'),
     satir('Bugünün bülten kaydı', sayaclar.bulten, 'bulten.html')
   ].filter(Boolean).join('');

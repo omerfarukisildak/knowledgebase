@@ -108,7 +108,7 @@ function filtreHTML() {
     <div class="ds-filtreler" id="soru-filtreleri" hidden>
       <select class="ds-girdi" id="f-durum" aria-label="Duruma göre filtrele">
         <option value="">Tüm durumlar</option>
-        ${['acik', 'cozuldu', 'eskale_edildi']
+        ${['eskale_edildi', 'cozuldu']
           .map(d => `<option value="${d}">${kacir(DURUM_ETIKETLERI[d].ad)}</option>`).join('')}
       </select>
       <select class="ds-girdi" id="f-sirket" aria-label="Şirkete göre filtrele"><option value="">Tüm şirketler</option></select>
@@ -123,14 +123,13 @@ function filtreHTML() {
 }
 
 /**
- * V41: "Uzman bekliyor · 1 cevap" çelişkisini kaldırır. Eskale edilmiş soruda
- * duran kayıt bir cevap değil, Dasi'nin sonuçsuz denemesidir (bulunamadi:true).
+ * V43: Yalnızca uzman cevapları sayılır. Dasi'nin otomatik cevabı ve sonuçsuz
+ * taraması bu ekranda cevap olarak görünmez.
  */
 function cevapOzeti(q) {
-  const gercek = q.gercek_cevap_sayisi ?? q.cevap_sayisi ?? 0;
-  if (gercek) return `${gercek} cevap`;
-  if (q.durum === 'eskale_edildi') return 'cevap yok · uzman bekliyor';
-  return q.deneme_sayisi ? 'Dasi kayıt bulamadı' : 'cevap yok';
+  const uzman = q.uzman_cevap_sayisi ?? 0;
+  if (uzman) return `${uzman} uzman cevabı`;
+  return q.durum === 'eskale_edildi' ? 'cevap yok · uzman bekliyor' : 'cevap yok';
 }
 
 function soruSatiri(q) {
@@ -242,32 +241,15 @@ function uygula() {
 
 /* ── Soru detay modalı — tam cevap etkileşimi ────────────────────────────── */
 
-/** Dasi'nin sonuçsuz denemesi — cevap değil, havuza düşme gerekçesi (V41). */
-function denemeBlogu(c) {
-  return `<div class="ds-cevap-blok ds-soru-deneme-kart">
-    <div class="ds-soru-deneme-ust">
-      <span class="ds-soru-deneme-ikon">${ikon('sparkle')}</span>
-      <span><strong>Dasi kayıt bulamadı</strong>
-        <small>Otomatik tarama sonuçsuz kaldı — soru uzman havuzuna yönlendirildi</small></span>
-      <span class="ds-soru-cevap-tarih">${ikon('clock')} ${kacir(tarihSaat(c.created_at))}</span>
-    </div>
-    <p>${kacir(c.metin || 'Bu konuda kayıtlı bilgi bulunamadı.')}</p>
-  </div>`;
-}
-
+/**
+ * V43: Bu ekran yalnızca UZMAN cevaplarını gösterir. Dasi'nin otomatik cevabı,
+ * derin araştırma çıktısı ve sonuçsuz taraması buraya hiç gelmez — onların yeri
+ * Dasi ekranıdır. Bu yüzden blok yalnızca `tip: "uzman"` kaydı bekler.
+ */
 function cevapBlogu(c, q, sira = 0) {
-  // V41: Cevabın sahibi ARTIK UYDURULMUYOR. Önceki sürüm tip/cevaplayan_id'yi
-  // yok sayıp her kaydı iki Bilgi Uzmanına dağıtıyordu; bu yüzden Dasi'nin
-  // otomatik denemesi de "doğrulanmış uzman cevabı" gibi görünüyor, "Uzman
-  // bekliyor" rozetiyle çelişiyordu. Artık kaynak veriden okunuyor.
-  if (c.bulunamadi) return denemeBlogu(c);
-
-  const otomatik = c.tip === 'otomatik' || c.tip === 'derin_arastirma';
   const cevaplayan = c.cevaplayan_id ? kullanicilarHaritasi[c.cevaplayan_id] : null;
-  const ad = cevaplayan?.ad || (otomatik ? 'Dasi' : 'Bilgi Uzmanı');
-  const unvan = cevaplayan
-    ? kullaniciUnvani(cevaplayan)
-    : (c.tip === 'derin_arastirma' ? 'Derin Araştırma · yapay zekâ' : 'Yapay zekâ asistanı');
+  const ad = cevaplayan?.ad || 'Bilgi Uzmanı';
+  const unvan = cevaplayan ? kullaniciUnvani(cevaplayan) : 'Bilgi Uzmanı';
   // Doğrulama tiki yalnızca gerçekten verified kayıtta.
   const dogrulanmis = c.verified === true;
 
@@ -288,14 +270,11 @@ function cevapBlogu(c, q, sira = 0) {
     cevapMetni = cevapParagraflari.slice(1).join('\n\n');
   }
 
-  const kaynaklar = (c.taranan_kaynaklar || []).length
-    ? `<div class="ds-kaynaklar">${c.taranan_kaynaklar.map(k =>
-        `<div class="ds-kaynak-satir"><span class="ds-kaynak-oncelik p${k.oncelik}">${k.oncelik}</span>
-         <a href="${kacir(k.url)}" target="_blank" rel="noopener noreferrer">${kacir(k.ad)}</a></div>`).join('')}</div>`
-    : (c.referanslar || []).length
-      ? `<div class="ds-kaynaklar">${c.referanslar.map(r =>
-          `<div class="ds-kaynak-satir">${ikon('book')}<a href="bilgi-bankasi.html?kayit=${encodeURIComponent(r)}">${kacir(r)}</a></div>`).join('')}</div>`
-      : '';
+  // Uzmanın cevabında gösterdiği Bilgi Bankası kayıtları.
+  const kaynaklar = (c.referanslar || []).length
+    ? `<div class="ds-kaynaklar">${c.referanslar.map(r =>
+        `<div class="ds-kaynak-satir">${ikon('book')}<a href="bilgi-bankasi.html?kayit=${encodeURIComponent(r)}">${kacir(r)}</a></div>`).join('')}</div>`
+    : '';
 
   const gb = c.geribildirimler || [];
   const onaySayi = gb.filter(g => g.deger === 'onay').length;
@@ -310,9 +289,7 @@ function cevapBlogu(c, q, sira = 0) {
   return `<div class="ds-cevap-blok ds-soru-cevap-kart">
     <div class="ds-soru-cevap-ust">
       <div class="ds-soru-cevap-uzman">
-        ${cevaplayan
-          ? kullaniciAvatarHTML(cevaplayan, 'ds-soru-cevap-avatar')
-          : `<span class="ds-soru-cevap-avatar ds-dasi-avatar" role="img" aria-label="Dasi">${ikon('sparkle')}</span>`}
+        ${kullaniciAvatarHTML(cevaplayan || { id: c.cevaplayan_id, ad }, 'ds-soru-cevap-avatar')}
         <span>
           <span class="ds-kisi-ad-satir">
             <strong>${kacir(ad)}</strong>
@@ -327,7 +304,6 @@ function cevapBlogu(c, q, sira = 0) {
     <div class="ds-soru-cevap-govde">
       <div class="ds-soru-cevap-metin">${kacir(cevapMetni || 'Cevap metni bulunamadı.')}</div>
       ${maskeliNot(c.maskeli)}
-      ${(c.uyarilar || []).length ? `<div class="ds-uyari-kutu" style="margin:12px 0 0">${c.uyarilar.map(kacir).join('<br>')}</div>` : ''}
       ${(c.ekler || []).length ? `<div class="ds-satiraralik" style="margin-top:11px">
         ${c.ekler.map(a => `<span class="ds-rozet notr">${ikon('link')}${kacir(a)}</span>`).join('')}</div>` : ''}
       ${kaynaklar}
@@ -352,11 +328,10 @@ async function soruDetayAc(id) {
   const etk = (q.tag_id || []).map(t => etiketHavuzu.find(e => e.id === t)).filter(Boolean);
   const gizlilik = GIZLILIK_SINIFLARI.find(g => g.id === q.gizlilik_sinifi);
   const paylasimKapsami = q.gizlilik_sinifi === 'sirkete_ozel' ? gizlilik?.ad : 'Genel';
-  // V41: denemeler cevap sayısına girmez; başlık "Cevaplar 1 kayıt" derken
-  // ekranda yalnızca Dasi'nin sonuçsuz denemesi duruyordu.
-  const gercekCevaplar = q.cevaplar.filter(c => !c.bulunamadi);
-  const denemeler = q.cevaplar.filter(c => c.bulunamadi);
-  const cevapSayisi = gercekCevaplar.length;
+  // V43: detayda yalnızca Bilgi Uzmanı cevapları listelenir. Dasi'nin otomatik
+  // cevabı, derin araştırma çıktısı ve sonuçsuz taraması bu ekrana girmez.
+  const uzmanCevaplari = q.cevaplar.filter(c => c.tip === 'uzman');
+  const cevapSayisi = uzmanCevaplari.length;
 
   const govde = `
     <section class="ds-soru-detay-bolum ds-soru-soru">
@@ -393,16 +368,15 @@ async function soruDetayAc(id) {
       </div>
     </section>
 
-    ${cevapSayisi || denemeler.length ? `<section class="ds-soru-detay-bolum ds-soru-cevaplar">
+    <section class="ds-soru-detay-bolum ds-soru-cevaplar">
       <div class="ds-soru-detay-bolum-baslik">
-        <h3>${cevapSayisi ? 'Cevaplar' : 'Otomatik tarama'}</h3>
+        <h3>Uzman cevabı</h3>
         <span>${cevapSayisi ? `${cevapSayisi} kayıt` : 'cevap yok'}</span>
       </div>
-      ${denemeler.map(c => cevapBlogu(c, q)).join('')}
-      ${gercekCevaplar.map((c, i) => cevapBlogu(c, q, i)).join('')}
+      ${uzmanCevaplari.map((c, i) => cevapBlogu(c, q, i)).join('')}
       ${q.durum === 'eskale_edildi' ? bilgiKutu(
         'Bu soru ortak uzman havuzunda bekliyor. Havuzdaki Bilgi Uzmanlarından biri (kişiye atanmadan) devralacak.') : ''}
-    </section>` : ''}`;
+    </section>`;
 
   const m = modal({ baslik: 'Soru Detayı', govde, genislik: '860px', sinif: 'ds-soru-detay-modal' });
 
@@ -453,10 +427,12 @@ async function veriYukle() {
   const [sorular, etk, sir] = await Promise.all([
     getSorular(), getEtiketler(), getSirketler()
   ]);
-  // Bu ekran uzman çalışma alanıdır. Yalnız Dasi'nin otomatik çözdüğü sorular
-  // burada görünmez; uzman bekleyen/açık kayıtlar ve uzman cevap geçmişi kalır.
+  // V43: bu ekranda yalnızca iki durum var — "Uzman bekliyor" ve "Çözüldü".
+  // Dasi'nin kendi çözdüğü kayıtlar (otomatik_cevaplandi ve uzman cevabı
+  // olmadan kapanmış sorular) uzman çalışma alanına hiç girmez.
   hamSorular = sorular.filter(soru =>
-    ['acik', 'eskale_edildi'].includes(soru.durum) || soru.uzman_cevap_sayisi > 0
+    soru.durum === 'eskale_edildi' ||
+    (soru.durum === 'cozuldu' && soru.uzman_cevap_sayisi > 0)
   );
   etiketHavuzu = etk;
   // Ç8: filtre seçeneği olarak yalnızca erişilebilir şirketler anlamlı —

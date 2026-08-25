@@ -1,5 +1,7 @@
 // pages/bilgi-bankasi.js — Bilgi Bankası (FR-21)
-// Onaylı/yayındaki tüm KB kayıtlarının merkezi, aranabilir listesi.
+// Tüm bilgi kayıtlarının merkezi, aranabilir listesi.
+// V44: onay kademesi kaldırıldı — kayıtların durum / onaylayan / onay tarihi
+// alanı yok; Bilgi Bankası'ndaki her kayıt yayında sayılır.
 // Operasyon Uzmanı salt görüntüler; Bilgi Uzmanı ve Admin düzenleyebilir.
 // 05 §6: yayındaki kayıt güncellendiğinde önceki sürüm saklanır (sürüm geçmişi).
 // Aşama 3 eki. Veri erişimi: SADECE api-client.js.
@@ -11,7 +13,7 @@ import {
 } from '../api-client.js';
 import { ikon } from '../ikonlar.js';
 import {
-  $, html, kacir, kisalt, rozet, maskeliNot,
+  $, html, kacir, kisalt, maskeliNot,
   etiketler as etiketlerHTML, tarih, tarihSaat, toast, guvenli, butonlaCalis,
   modal, bosDurum, yukleniyor, param, metinSor, bilgiKutu, uyariKutu
 } from '../ui.js';
@@ -20,16 +22,10 @@ import { koseDasiEkle } from '../dasi.js';
 let tumKayitlar = [];
 let etiketHavuzu = [];
 let saltOkur = false;
-const filtre = { arama: '', durum: 'yayinda', tag_id: '' };
+const filtre = { arama: '', tag_id: '' };
 let filtrelenmisKayitlar = [];
 const SAYFA_BOYUTU = 10;
 let aktifSayfa = 1;
-
-// Bilgi Bankası'na yalnızca uzman onayından geçmiş kayıt girer. Onay bekleyen /
-// reddedilen kayıtlar Doğrulama Kuyruğu'nun işi; burada yalnızca Bilgi Uzmanı görebilir.
-function onayGorebilir() {
-  return mevcutKullanici()?.rol === 'bilgi_uzmani';
-}
 
 function filtreHTML() {
   return `<section class="ds-soru-panel ds-kb-panel" aria-label="Bilgi Bankası kayıtları">
@@ -41,18 +37,9 @@ function filtreHTML() {
         <button class="ds-btn ds-filtre-ac" type="button" data-filtre-ac aria-expanded="false">
           ${ikon('filter')} Filtreler
         </button>
-        ${onayGorebilir()
-          ? `<a class="ds-btn birincil" href="dogrulama.html">${ikon('verify')} Doğrulama kuyruğu</a>`
-          : ''}
       </div>
     </div>
     <div class="ds-filtreler" id="kb-filtreleri" hidden>
-      <select class="ds-girdi" id="f-durum" aria-label="Duruma göre filtrele">
-        <option value="yayinda">Yayındaki kayıtlar</option>
-        ${onayGorebilir() ? `<option value="onay_bekliyor">Onay bekleyenler</option>
-        <option value="reddedildi">Reddedilenler</option>
-        <option value="">Tüm durumlar</option>` : ''}
-      </select>
       <select class="ds-girdi" id="f-etiket" aria-label="Etikete göre filtrele">
         <option value="">Tüm etiketler</option>
       </select>
@@ -70,18 +57,9 @@ function etiketlerTabloHTML(liste) {
   }).join('')}</div>`;
 }
 
-function uzmanAvatarHTML(kullanici) {
-  if (!kullanici) return '<span class="ds-kb-yok">—</span>';
-  return `<span class="ds-kullanici-foto ds-kullanici-foto-kucuk" data-avatar="${kacir(kullanici.id)}"
-    role="img" aria-label="${kacir(kullanici.ad)} profil fotoğrafı"></span>`;
-}
-
-// Bilgi Bankası kaynağa dayalı genel bilgi tutar (api-client.js onaylaKBKaydi):
-// her yayındaki kayıt bir mevzuat kaynağına bağlı olduğu için tabloda "Kapsam"
-// yerine kaydın dayanağı gösteriliyor.
-// Yayındaki her kayıtta kaynak vardır — kural onaylaKBKaydi'da uygulanıyor.
-// Kaynaksız kalabilecek tek durum reddedilmiş kayıt; orada da tabloda "kaynak yok"
-// yazmak yerine diğer boş hücreler gibi tire gösteriliyor.
+// Bilgi Bankası kaynağa dayalı genel bilgi tutar (05 §3): tabloda "Kapsam"
+// yerine kaydın dayanağı gösteriliyor. Kaynağı olmayan kayıt (V44 sonrası
+// mümkün) tire ile işaretlenir — kaynak varmış gibi gösterilmez.
 function kaynakHTML(k) {
   const km = k.kaynak_mevzuat;
   if (!km) return `<span class="ds-kb-yok">—</span>`;
@@ -103,13 +81,6 @@ function satir(k) {
     <div class="ds-kb-kapsam" data-kolon="Kaynak">
       ${kaynakHTML(k)}
     </div>
-    <div class="ds-kb-uzman" data-kolon="Onaylayan">
-      ${uzmanAvatarHTML(k.onaylayan)}<span>${kacir(k.onaylayan?.ad || '—')}</span>
-    </div>
-    <div class="ds-kb-tarih" data-kolon="Onay tarihi">
-      ${ikon('clock')}<span>${k.onay_tarihi ? kacir(tarih(k.onay_tarihi)) : '—'}</span>
-    </div>
-    <div class="ds-kb-durum" data-kolon="Durum">${rozet(k.durum)}</div>
   </article>`;
 }
 
@@ -145,7 +116,7 @@ function listeyiCiz() {
   const dilim = filtrelenmisKayitlar.slice(baslangic, bitis);
   hedef.innerHTML = `<div class="ds-kb-tablo" role="table" aria-label="Bilgi Bankası kayıtları">
     <div class="ds-kb-tablo-baslik" role="row">
-      <span>Bilgi kaydı</span><span>Etiketler</span><span>Kaynak</span><span>Onaylayan</span><span>Onay tarihi</span><span>Durum</span>
+      <span>Bilgi kaydı</span><span>Etiketler</span><span>Kaynak</span>
     </div>
     <div class="ds-liste">${dilim.map(satir).join('')}</div>
   </div>
@@ -162,9 +133,7 @@ function listeyiCiz() {
 
 function uygula() {
   const q = filtre.arama.toLocaleLowerCase('tr-TR');
-  const durum = onayGorebilir() ? filtre.durum : 'yayinda';
   filtrelenmisKayitlar = tumKayitlar.filter(k =>
-    (!durum || k.durum === durum) &&
     (!filtre.tag_id || (k.tag_id || []).includes(filtre.tag_id)) &&
     (!q || `${k.baslik} ${k.icerik}`.toLocaleLowerCase('tr-TR').includes(q))
   );
@@ -177,7 +146,7 @@ async function detayAc(id) {
   const k = await guvenli(() => getKBKaydi(id), { mesaj: 'Kayıt yüklenemedi.' });
   if (!k) return;
   const gb = await getGeribildirimOzeti({ hedef_tip: 'kb_kaydi', hedef_id: id });
-  const duzenleyebilir = !saltOkur && mevcutKullanici()?.rol === 'bilgi_uzmani' && k.durum === 'yayinda';
+  const duzenleyebilir = !saltOkur && mevcutKullanici()?.rol === 'bilgi_uzmani';
   const kaynak = k.kaynak_mevzuat;
   const kaynakKurumu = kaynak?.kaynak?.ad || 'Mevzuat kaynağı';
 
@@ -192,12 +161,9 @@ async function detayAc(id) {
           <div class="ds-kb-belge-turu">
             <span class="ds-kb-belge-buyuk-ikon">${ikon('book')}</span>
             <span>
-              <strong>${k.verified ? 'Doğrulanmış bilgi' : 'Bilgi kaydı'}</strong>
+              <strong>Bilgi kaydı</strong>
               <small>Datassist Bilgi Bankası</small>
             </span>
-          </div>
-          <div class="ds-kb-detay-kart-durum">
-            ${rozet(k.durum)}
           </div>
         </div>
 
@@ -212,18 +178,6 @@ async function detayAc(id) {
             ${(k.etiketler || []).length ? etiketlerHTML(k.etiketler) : '<span>Etiket yok</span>'}
           </div>
           <div class="ds-soru-ana-bilgi">${ikon('unlock')}<span>Genel bilgi</span></div>
-          <div class="ds-soru-ana-bilgi ds-kb-kart-onaylayan">
-            ${k.onaylayan ? `<span class="ds-kullanici-foto ds-kb-kart-onaylayan-foto"
-              data-avatar="${kacir(k.onaylayan.id)}" role="img"
-              aria-label="${kacir(k.onaylayan.ad)} profil fotoğrafı"></span>` :
-              `<span class="ds-kb-kart-onaylayan-foto ds-kb-kart-onaylayan-foto-bos">${ikon('user')}</span>`}
-            <span>
-              <strong>${kacir(k.onaylayan?.ad || 'Bilgi Uzmanı')}</strong>
-              <small>Bilgi Uzmanı</small>
-            </span>
-            ${k.verified ? `<span class="ds-uzman-dogrulama" role="img"
-              aria-label="Uzman onayı tamamlandı" title="Uzman onayı tamamlandı">${ikon('check')}</span>` : ''}
-          </div>
           ${k.flag_sayisi ? `<div class="ds-soru-ana-bilgi ds-kb-detay-rapor">
             ${ikon('flag')}<span>${k.flag_sayisi} açık rapor</span></div>` : ''}
         </div>
@@ -244,8 +198,7 @@ async function detayAc(id) {
           </a>
         </div>
         <span class="ds-kb-kaynak-dogrulandi">${ikon('check')} Doğrulandı</span>
-      </div>` : uyariKutu('Bu kayıt henüz bir mevzuat kaynağına bağlanmamış. Yayına alınmadan önce kaynak doğrulaması tamamlanmalıdır.')}
-      ${k.red_gerekcesi ? `<div class="ds-kb-detay-red">${uyariKutu(`Red gerekçesi: ${k.red_gerekcesi}`)}</div>` : ''}
+      </div>` : uyariKutu('Bu kayıt bir mevzuat kaynağına bağlanmamış. Bilgi Bankası kayıtlarının kaynağa dayanması esastır; kaydı güncelleyip kaynağını eklemek gerekir (05 §3).')}
     </section>
 
     ${(k.surum_gecmisi || []).length ? `<section class="ds-kb-detay-bolum">
@@ -376,7 +329,7 @@ async function yenile() {
     <div class="ds-sayfa-basligi ds-basliksatir ds-kb-baslik">
       <div>
         <h1>Bilgi Bankası</h1>
-        <p>Kaynağa dayanan, uzman onayından geçmiş genel mevzuat bilgisi. Şirkete özel
+        <p>Kaynağa dayanan, Bilgi Uzmanı ekibinin yazdığı genel mevzuat bilgisi. Şirkete özel
            soru–cevap burada değil, <a href="sorular.html">Sorular</a> ve şirket sayfalarında
            tutulur. Otomatik cevaplar bu havuzdan üretilir.</p>
       </div>
@@ -402,7 +355,6 @@ async function yenile() {
   }
 
   $('#f-arama').addEventListener('input', e => { filtre.arama = e.target.value; uygula(); });
-  $('#f-durum').addEventListener('change', e => { filtre.durum = e.target.value; uygula(); });
   $('#f-etiket').addEventListener('change', e => { filtre.tag_id = e.target.value; uygula(); });
 
   $('[data-filtre-ac]').addEventListener('click', e => {
